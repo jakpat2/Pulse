@@ -1,12 +1,18 @@
-const { app, BrowserWindow, dialog, Menu, globalShortcut, shell, net, session, utilityProcess, Tray } = require('electron');
+const { app, BrowserWindow, dialog, Menu, globalShortcut, shell, net, session, utilityProcess, Tray, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const packageJson = require('./package.json');
 const log = require('electron-log');
 
-// 1. Determine the paths
-const baseDir = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'));
-const customUserData = path.join(baseDir, 'Pulse');
+// 1. Determine the paths safely for Windows (portable) and Linux (portable AppImage)
+function resolveUserDataDir() {
+    if (process.platform === 'linux' && process.env.APPIMAGE) {
+        return path.join(path.dirname(process.env.APPIMAGE), 'Pulse');
+    }
+
+    const baseDir = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'));
+    return path.join(baseDir, 'Pulse');
+}
 
 // 2. Function to verify write permissions
 function verifyWriteAccess(dir) {
@@ -15,7 +21,7 @@ function verifyWriteAccess(dir) {
         if (!fs.existsSync(dir)) {
             fs.mkdirSync(dir, { recursive: true });
         }
-        
+
         // Attempt to create a hidden test file to check write capability
         const testFile = path.join(dir, '.write_test');
         fs.writeFileSync(testFile, 'test');
@@ -27,18 +33,19 @@ function verifyWriteAccess(dir) {
 }
 
 // 3. Perform the check
+const customUserData = resolveUserDataDir();
+
 if (!verifyWriteAccess(customUserData)) {
-    // Show an error dialog before quitting
     dialog.showErrorBox(
         'Permission Denied',
-        'Pulse cannot save its settings because it does not have write access to its own folder. ' +
-        'Please move the application to a folder where you have full permissions (e.g., your Documents folder).'
+        'Pulse cannot save its settings because it does not have write access to its data folder. ' +
+        'Please move the application to a folder where you have full permissions.'
     );
-    app.quit(); // Exit the application
-    process.exit(1); // Force exit
+    app.quit();
+    process.exit(1);
 }
 
-// 4. Set paths and continue normally
+// 4. Set paths before initializing electron-store and electron-log
 app.setPath('userData', customUserData);
 
 const Store = require('electron-store').default;
@@ -52,6 +59,8 @@ Object.assign(console, log.functions);
 log.variables.process = 'main';
 log.transports.file.maxSize = 5 * 1024 * 1024; // 5MB limit
 log.transports.file.getFile(); // Ensures the file is initialized
+log.transports.file.level = 'info';
+log.info(`Starting Pulse v${packageJson.version} (${process.platform}/${process.arch}) with userData: ${customUserData}`);
 
 function handleFatalError(error) {
     log.error('FATAL ERROR:', error);
@@ -76,6 +85,28 @@ let widgetWindow = null;
 let serverProcess;
 let tray = null;
 let isTrayEnabled = false;
+let isWidgetClickThrough = false;
+const isLinux = process.platform === 'linux';
+
+function showLinuxWindowMenuHint(parentWindow, featureName) {
+    dialog.showMessageBox(parentWindow && !parentWindow.isDestroyed() ? parentWindow : undefined, {
+        type: 'info',
+        title: `${featureName} on Linux`,
+        message: `${featureName} is not supported reliably by the app on Linux.`,
+        detail: 'Press Alt+F3 (or use your window manager / title bar menu) to adjust window options.',
+        buttons: ['OK']
+    });
+}
+
+function applyClickThroughToWidget(widget, enabled) {
+    if (!widget || widget.isDestroyed()) return;
+    widget.setIgnoreMouseEvents(enabled, { forward: true });
+}
+
+function setWidgetsClickThrough(enabled) {
+    isWidgetClickThrough = enabled;
+    activeWidgets.forEach((w) => applyClickThroughToWidget(w, isWidgetClickThrough));
+}
 
 // Ensure only one instance of the app runs at a time
 const gotTheLock = app.requestSingleInstanceLock();
@@ -122,9 +153,58 @@ async function checkForUpdates() {
             if (action === 0) {
                 shell.openExternal(data.html_url);
             }
+            log.info(`Update available: current=${currentVersion}, latest=${latestVersion}`);
         }
     } catch (error) {
         console.error('Failed to check for updates:', error);
+        log.warn('Update check failed:', error?.message || error);
+    }
+}
+
+function getSafeWindowBounds() {
+    const defaults = { width: 1280, height: 720 };
+    const saved = store.get('windowBounds');
+    if (!saved || typeof saved.width !== 'number' || typeof saved.height !== 'number') {
+        return defaults;
+    }
+
+    const width = Math.max(400, saved.width);
+    const height = Math.max(300, saved.height);
+
+    if (typeof saved.x === 'number' && typeof saved.y === 'number') {
+        const visible = screen.getAllDisplays().some(({ workArea }) =>
+            saved.x < workArea.x + workArea.width - 100 &&
+            saved.x + width > workArea.x + 100 &&
+            saved.y < workArea.y + workArea.height - 100 &&
+            saved.y + height > workArea.y + 50
+        );
+        if (visible) {
+            return { x: saved.x, y: saved.y, width, height };
+        }
+    }
+
+    return { width, height };
+}
+
+let boundsSaveTimer;
+function saveWindowBounds({ immediate = false } = {}) {
+    if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+
+    const persist = () => {
+        if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+        try {
+            const bounds = win.getBounds();
+            store.set('windowBounds', bounds);
+        } catch (err) {
+            log.warn('Failed to save window bounds:', err);
+        }
+    };
+
+    clearTimeout(boundsSaveTimer);
+    if (immediate) {
+        persist();
+    } else {
+        boundsSaveTimer = setTimeout(persist, 1500);
     }
 }
 
@@ -148,20 +228,34 @@ async function checkForUpdates() {
                 {
                 label: 'Always on Top',
                 type: 'checkbox',
-                checked: store.get('alwaysOnTop', false), 
-                    click: (menuItem) => {
-                        const isAlwaysOnTop = menuItem.checked;
-                        store.set('alwaysOnTop', isAlwaysOnTop);
-                        if (win) {
-                            win.setAlwaysOnTop(isAlwaysOnTop);
-                        }
-                    }
+                checked: isLinux ? false : store.get('alwaysOnTop', false),
+                click: (menuItem) => {
+                if (isLinux) {
+                    menuItem.checked = false;
+                    showLinuxWindowMenuHint(win, 'Always on Top');
+                    return;
+                }
+
+                const isAlwaysOnTop = menuItem.checked;
+                store.set('alwaysOnTop', isAlwaysOnTop);
+                if (win && !win.isDestroyed()) {
+                    win.setAlwaysOnTop(isAlwaysOnTop);
+                }
+                }
                 },
                 { 
                 label: 'Enable Tray Icon', 
                 type: 'checkbox', 
                 checked: false, 
                 click: (item) => toggleTray(item.checked) 
+                },
+                {
+                label: 'Start Minimized to Tray',
+                type: 'checkbox',
+                checked: store.get('startMinimized', false),
+                    click: (menuItem) => {
+                        store.set('startMinimized', menuItem.checked);
+                    }
                 }
             ]
         },
@@ -169,12 +263,18 @@ async function checkForUpdates() {
         label: 'Widgets',
         submenu: [
             { label: 'Open Widget', click: openWidget },
-            { 
-                label: 'Close All Widgets', 
-                click: () => activeWidgets.forEach(w => w.close()) 
+            {
+            label: 'Click-Through Widgets (Lock)',
+            type: 'checkbox',
+            checked: false,
+            click: (item) => setWidgetsClickThrough(item.checked)
             },
+            {
+            label: 'Close All Widgets',
+            click: () => activeWidgets.forEach(w => w.close())
+            }
         ]
-    },
+},
         {
             label: 'Pulse',
             submenu: [
@@ -244,39 +344,38 @@ function updateTrayMenu() {
 function updateAppMenu() {
     const trayMenuItem = menuTemplate[0].submenu.find(item => item.label === 'Enable Tray Icon');
     const topMenuItem = menuTemplate[0].submenu.find(item => item.label === 'Always on Top');
-    
+    const startMinItem = menuTemplate[0].submenu.find(item => item.label === 'Start Minimized to Tray');
+
     if (trayMenuItem) {
         trayMenuItem.checked = !!tray;
     }
     if (topMenuItem) {
         topMenuItem.checked = store.get('alwaysOnTop', false);
     }
-    
+    if (startMinItem) {
+        startMinItem.checked = store.get('startMinimized', false);
+    }
+
     const menu = Menu.buildFromTemplate(menuTemplate);
     Menu.setApplicationMenu(menu);
 }
 
 function toggleTray(enabled) {
-    // Save the new state to persistent storage
     store.set('isTrayEnabled', enabled);
-    isTrayEnabled = enabled; 
+    isTrayEnabled = enabled;
+
     if (enabled && !tray) {
         tray = new Tray(path.join(__dirname, 'icon.png'));
-        // Re-attach context menu whenever tray is created
         updateTrayMenu();
     } else if (!enabled && tray) {
         tray.destroy();
         tray = null;
-        // Safety Check: If the window is gone, recreate it
-        if (!win || win.isDestroyed()) {
-            createMainWindow();
-        } else if (!win.isVisible()) {
-            // If it exists but is hidden, bring it to the front
+        if (win && !win.isDestroyed() && !win.isVisible()) {
             win.show();
             win.focus();
         }
     }
-    // Refresh the top menu bar to update the checkbox
+
     updateAppMenu();
 }
 
@@ -319,29 +418,68 @@ function openWidget() {
 
     widget.loadURL(win.webContents.getURL());
 
-    let isTransparent = false;
+let isTransparent = false;
+let isWidgetAlwaysOnTop = !isLinux;
 
-    // Define the custom menu for the widget
-    const widgetContextMenu = Menu.buildFromTemplate([
-        { label: 'Close Widget', click: () => { widget.close(); } },
-        { type: 'separator' },
-        { label: 'Reload', click: () => { widget.reload(); } },
-        { type: 'separator' },
-        { label: 'Toggle Transparency', 
-          click: () => {
-            isTransparent = !isTransparent;
-            widget.setOpacity(isTransparent ? 0.7 : 1.0); // 0.7 is 70% opacity
-        }},
-        { type: 'separator' },
-        { label: 'Small (300x200)', click: () => widget.setSize(300, 200) },
-        { label: 'Medium (600x400)', click: () => widget.setSize(600, 400) },
-        { label: 'Large (900x600)', click: () => widget.setSize(900, 600) },
-    ]);
+const widgetContextMenu = Menu.buildFromTemplate([
+    { label: 'Close Widget', click: () => { widget.close(); } },
+    { type: 'separator' },
+    { label: 'Reload', click: () => { widget.reload(); } },
+    { type: 'separator' },
+    {
+        label: 'Always on Top',
+        type: 'checkbox',
+        checked: isWidgetAlwaysOnTop,
+        click: (menuItem) => {
+            if (isLinux) {
+                menuItem.checked = false;
+                showLinuxWindowMenuHint(widget, 'Always on Top');
+                return;
+            }
+            isWidgetAlwaysOnTop = menuItem.checked;
+            widget.setAlwaysOnTop(isWidgetAlwaysOnTop);
+        }
+    },
+    {
+    label: 'Toggle Transparency',
+    type: 'checkbox',
+    checked: false,
+        click: (menuItem) => {
+            if (isLinux) {
+            menuItem.checked = false;
+            showLinuxWindowMenuHint(widget, 'Transparency');
+            return;
+            }
+
+        isTransparent = !isTransparent;
+        menuItem.checked = isTransparent;
+        widget.setOpacity(isTransparent ? 0.7 : 1.0);
+        }
+    },
+    { type: 'separator' },
+    { label: 'Small (300x200)', click: () => widget.setSize(300, 200) },
+    { label: 'Medium (600x400)', click: () => widget.setSize(600, 400) },
+    { label: 'Large (900x600)', click: () => widget.setSize(900, 600) },
+]);
 
     // Prevent default system menu and show custom one
     widget.on('system-context-menu', (event, point) => {
         event.preventDefault();
-        widgetContextMenu.popup({ window: widget });
+        widgetContextMenu.popup({
+            window: widget,
+            x: point?.x,
+            y: point?.y
+        });
+    });
+
+    // fallback for web content right-clicks when not dragging
+    widget.webContents.on('context-menu', (event, params) => {
+        event.preventDefault();
+        widgetContextMenu.popup({
+            window: widget,
+            x: params.x,
+            y: params.y
+        });
     });
 
     // Handle dynamic sizing and dragging
@@ -379,7 +517,14 @@ function openWidget() {
     });
 
     activeWidgets.add(widget);
+    applyClickThroughToWidget(widget, isWidgetClickThrough);
     widget.on('closed', () => activeWidgets.delete(widget));
+
+    log.info(`Opened widget for ${mainURL.href} (active: ${activeWidgets.size})`);
+widget.on('closed', () => {
+    activeWidgets.delete(widget);
+    log.info(`Closed widget (active: ${activeWidgets.size})`);
+});
 }
 
 // --- APP LIFECYCLE ---
@@ -404,7 +549,8 @@ serverProcess.on('message', (msg) => {
 
     // Listen for the process exit to ensure no zombie processes
     serverProcess.on('exit', (code) => {
-        console.log('Server process exited with code:', code);
+    const level = code === 0 ? 'info' : 'warn';
+    log[level](`Server process exited with code ${code}`);
     });
 
     // ESC shortcut to disable fullscreen
@@ -415,30 +561,43 @@ serverProcess.on('message', (msg) => {
     });
 
     // Create the main window
-    win = new BrowserWindow({
-        icon: path.join(__dirname, 'icon.png'),
-        title: "Pulse",
-        width: 1280,
-        height: 720,
-        webPreferences: {
-    nodeIntegration: false,
-    contextIsolation: true,
-    backgroundThrottling: true,
-    spellcheck: false,
-      devTools: false
-}
-    });
-    // Apply "Always on Top" on startup
-    win.setAlwaysOnTop(alwaysOnTop);
+const startMinimized = store.get('startMinimized', false);
+const shouldStartHidden = startMinimized && trayEnabled;
+const initialBounds = getSafeWindowBounds();
 
-    // Setup Tray
-    toggleTray(trayEnabled);
+win = new BrowserWindow({
+    ...initialBounds,
+    show: !shouldStartHidden,
+    icon: path.join(__dirname, 'icon.png'),
+    title: "Pulse",
+    webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        backgroundThrottling: true,
+        spellcheck: false,
+        devTools: false
+    }
+});
+
+win.on('resize', () => saveWindowBounds());
+win.on('move', () => saveWindowBounds());
+win.on('blur', () => saveWindowBounds({ immediate: true }));
+
+win.setAlwaysOnTop(alwaysOnTop);
+toggleTray(trayEnabled);
+
+if (startMinimized && tray) {
+    win.hide();
+} else if (!win.isVisible()) {
+    win.show();
+}
 
     // Listen to visibility changes to update the tray menu dynamically
     win.on('show', updateTrayMenu);
     win.on('hide', updateTrayMenu);
 
     win.on('close', (event) => {
+        saveWindowBounds({ immediate: true });
     if (isTrayEnabled) {
         // If tray is enabled, just hide the window to background
         event.preventDefault();
@@ -497,6 +656,7 @@ win.webContents.on('did-finish-load', () => {
 
     win.webContents.on('did-fail-load', (event, code, desc) => {
     win.loadFile('offline.html');
+    log.warn(`Main window failed to load (${code}: ${desc}); loading offline.html`);
 });
 
     // Check for updates automatically on startup
