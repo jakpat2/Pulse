@@ -2,7 +2,7 @@
 
 **The standalone desktop app for synchronized lyrics, gorgeous visualizers, and stream widgets.**
 
-Pulse is a **native desktop application** that tracks what you're listening to and brings your music to life. Originally created as overlays for the OBS Tuna plugin, Pulse has grown into a full standalone app so you can enjoy stunning visualizers and karaoke-style lyrics right on your desktop—no streaming setup required. 
+Pulse is a **native desktop application** (available for **Windows** and **Linux**) that tracks what you're listening to and brings your music to life. Originally created as overlays for the OBS Tuna plugin, Pulse has grown into a full standalone app so you can enjoy stunning visualizers and karaoke-style lyrics right on your desktop—no streaming setup required. 
 
 *(Streamers: Pulse features its own built-in server that replaces Tuna completely, though it remains fully compatible with Tuna if you prefer to use it!)*
 
@@ -10,7 +10,7 @@ Pulse is a **native desktop application** that tracks what you're listening to a
 
 ## 🚀 Two Ways to Use Pulse
 
-*   **For Desktop Listeners:** Enjoy a gorgeous music experience right on your screen while playing games, working, or relaxing.
+*   **For Desktop Listeners:** Enjoy a gorgeous music experience right on your screen while playing games, working, or relaxing—with support for click-through widgets, starting minimized to the system tray, and remembered window positions.
 *   **For Streamers:** Easily power your stream overlays and scenes in OBS. *(Pulse runs its own local server to feed data directly into OBS, replacing the need for external plugins like Tuna).*
 
 ---
@@ -18,7 +18,7 @@ Pulse is a **native desktop application** that tracks what you're listening to a
 ## 🎨 The Collection
 
 ### ⚡ Widgets
-Compact, lightweight, and customizable overlays for your stream or desktop.
+Compact, lightweight, and customizable overlays for your stream or desktop. You can open multiple widgets, toggle click-through locking from the **Widgets** menu, and right-click a widget for quick sizing, reload, always-on-top, or transparency controls.
 
 *   **Compact:** A minimalist music status widget featuring dynamic color extraction based on the album art.
     *   **OBS Source:** `https://pulse.jakpat.dev/overlays/widgets/compact.html`
@@ -62,10 +62,14 @@ Our lyric engine mimics a premium karaoke machine, providing precise timing even
 
 ### Step 1: Install and Run the Pulse Desktop App
 *Everyone needs to do this step, whether you are a streamer or just want visualizers on your desktop.*
-1. Download the latest release of the Pulse Desktop application from the [Releases page](https://github.com/jakpat2/Pulse/releases).
-2. **Important:** Move the downloaded `.exe` to a folder where you have full write permissions (e.g., your **Documents** or **Desktop** folder). Avoid placing it in system-protected folders like `Program Files`.
-3. Launch the application. Upon the first launch, Pulse will automatically create a folder named `Pulse` in the same directory as the executable.
-4. Play some music! The app will automatically track your media and start its background server (on port `1608`). Use the **Pulse Hub** within the app to select your preferred desktop overlays.
+1. Download the latest release for your platform from the [Releases page](https://github.com/jakpat2/Pulse/releases):
+   * **Windows:** Portable `.exe` (`Pulse-Desktop-1.1.0.exe`)
+   * **Linux:** `.AppImage` (make it executable with `chmod +x` if needed before running)
+2. **Important:** Move the downloaded executable or AppImage to a folder where you have full write permissions (e.g., your **Documents** or **Desktop** folder). Avoid placing it in system-protected folders like `Program Files`.
+3. Launch the application. Upon the first launch, Pulse will automatically create a folder named `Pulse` alongside your portable `.exe` or `.AppImage` to store settings and logs.
+4. Play some music! On Windows, Pulse reads media via SMTC; on Linux, it reads active media sessions over D-Bus (MPRIS). It automatically starts its background server on port `1608`—use the **Pulse Hub** within the app to select your preferred desktop overlays.
+
+*(Note on Linux window managers: Some desktop environments or Wayland/X11 compositors restrict programmatic always-on-top or window transparency from apps; if needed, press `Alt+F3` or use your window manager's title bar menu).*
 
 ---
 
@@ -81,19 +85,19 @@ Our lyric engine mimics a premium karaoke machine, providing precise timing even
 ---
 
 ## 📂 Portable Data Storage
-Pulse is designed to be a portable application. All configuration files (`config.json`) and diagnostic logs are stored within the `Pulse` folder located in the same directory as your application executable. This ensures your settings are preserved even if you move the app.
+Pulse is designed to be a portable application. Configuration files (`config.json`) and diagnostic logs are stored within the `Pulse` folder created next to your Windows portable `.exe` or Linux `.AppImage` file. Window size and position are also saved automatically across sessions, and you can enable **Start Minimized to Tray** in the **App Menu** when the tray icon is active.
 
 ---
 
 ## ⚠️ Troubleshooting
-*   **App not tracking music?** Check the logs in the `Pulse/logs` folder to verify the app is running correctly. Note that Pulse uses port `1608` for its local server.
+*   **App not tracking music?** Check the logs in the `Pulse/logs` folder to verify the app is running correctly and ensure your media player exposes media metadata (SMTC on Windows or MPRIS on Linux). Note that Pulse uses port `1608` for its local server.
 *   **OBS Overlays not showing anything?** Make sure the **Pulse Desktop App** is actively running on your computer (since it supplies the data to OBS), and that your OBS browser source URLs point to the correct files. *(Note: If you choose to use the legacy Tuna plugin instead of the Pulse app for data tracking, ensure Tuna is running on port `1608`).*
 
 ---
 
 ## 🤝 Credits
 * **Lyrics API:** [LRCLib](https://lrclib.net/)
-* **Apple Music API:** For getting music/album covers that got cut off by the Windows 1MB thumbnail limit.
+* **Apple Music API:** For getting music/album covers when platform thumbnails are unavailable or exceed size limits.
 * **Deezer API:** Used as a fallback for when the Apple Music API doesn't return cover art.
 
 *Developed with ❤️ by jakpat.*
