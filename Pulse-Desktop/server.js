@@ -1,10 +1,17 @@
 const express = require('express');
 const cors = require('cors');
-const { SMTCMonitor } = require('@coooookies/windows-smtc-monitor');
 const { fileTypeFromBuffer } = require('file-type');
 const { Readable } = require('stream');
 const net = require('net');
 const log = require('electron-log');
+const SMTCMonitor = process.platform === 'win32'
+    ? require('@coooookies/windows-smtc-monitor').SMTCMonitor
+    : null;
+
+const dbus = process.platform === 'linux' ? require('dbus-next') : null;
+const fs = require('fs');
+const { fileURLToPath } = require('url');
+let sessionBus = null;
 
 // LOG & ERROR
 function sendLogToMain(level, message, component = 'SERVER') {
@@ -168,71 +175,190 @@ clearTimeout(timeout);
     return null;
 }
 
+//
+function unwrapVariant(val) {
+    return val && typeof val === 'object' && 'value' in val ? val.value : val;
+}
+
+async function getLinuxMediaSession() {
+    if (!dbus) return null;
+    if (!sessionBus) {
+        sessionBus = dbus.sessionBus();
+    }
+
+    const dbusObj = await sessionBus.getProxyObject('org.freedesktop.DBus', '/org/freedesktop/DBus');
+    const dbusIface = dbusObj.getInterface('org.freedesktop.DBus');
+    const names = await dbusIface.ListNames();
+    const mprisNames = names.filter(n => n.startsWith('org.mpris.MediaPlayer2.'));
+
+    if (mprisNames.length === 0) return null;
+
+    let fallbackSession = null;
+
+    for (const serviceName of mprisNames) {
+        try {
+            const playerObj = await sessionBus.getProxyObject(serviceName, '/org/mpris/MediaPlayer2');
+            const propsIface = playerObj.getInterface('org.freedesktop.DBus.Properties');
+            const props = await propsIface.GetAll('org.mpris.MediaPlayer2.Player');
+
+            const status = String(unwrapVariant(props.PlaybackStatus) || 'Stopped');
+            const metadata = unwrapVariant(props.Metadata) || {};
+            const positionUs = Number(unwrapVariant(props.Position) || 0);
+
+            const title = String(unwrapVariant(metadata['xesam:title']) || '');
+            const artistRaw = unwrapVariant(metadata['xesam:artist']);
+            const artist = Array.isArray(artistRaw) ? artistRaw.join(', ') : String(artistRaw || '');
+            const album = String(unwrapVariant(metadata['xesam:album']) || '');
+            const lengthUs = Number(unwrapVariant(metadata['mpris:length']) || 0);
+            const artUrl = String(unwrapVariant(metadata['mpris:artUrl']) || '');
+
+            const parsed = {
+                isPlaying: status === 'Playing',
+                isStopped: status === 'Stopped',
+                title: title || 'Unknown',
+                artist: artist || 'Unknown',
+                album: album || 'Unknown',
+                durationMs: Math.max(0, lengthUs / 1000),
+                positionMs: Math.max(0, positionUs / 1000),
+                artUrl
+            };
+
+            if (parsed.isPlaying) return parsed;
+            if (!fallbackSession && !parsed.isStopped) fallbackSession = parsed;
+        } catch {
+            // Skip unresponsive or closing media players
+        }
+    }
+
+    return fallbackSession;
+}
+
 // --- DATA UPDATE LOOP ---
 async function updateLoop() {
-    try {
-        const session = SMTCMonitor.getCurrentMediaSession();
-        
-        // Handle "No Session"
-        if (!session?.media) {
-            if (PulseResponse.status !== "stopped") {
-                Object.assign(PulseResponse, {
-                    status: "stopped",
-                    status_id: 0,
-                    title: "Nothing playing"
-                });
-                cachedCoverBuffer = fallbackBuffer;
+        if (process.platform === 'win32') {
+            const session = SMTCMonitor.getCurrentMediaSession();
+
+            // Handle "No Session"
+            if (!session?.media) {
+                if (PulseResponse.status !== "stopped") {
+                    Object.assign(PulseResponse, {
+                        status: "stopped",
+                        status_id: 0,
+                        title: "Nothing playing"
+                    });
+                    cachedCoverBuffer = fallbackBuffer;
+                }
+                return;
             }
+
+            const trackIdentifier = `${session.media.title}-${session.media.artist}`;
+            const isPlaying = session.playback.playbackStatus === 4;
+
+            if (trackIdentifier !== currentTrackIdentifier) {
+                currentTrackIdentifier = trackIdentifier;
+                sendLogToMain('info', `Now playing: ${session.media.title}`, 'POLLER');
+
+                const isTooBig = session.media.thumbnail && session.media.thumbnail.length >= 1000000;
+                const hasThumbnail = session.media.thumbnail && session.media.thumbnail.length > 5000;
+
+                if (session.media.thumbnail && hasThumbnail && !isTooBig) {
+                    cachedCoverBuffer = Buffer.from(session.media.thumbnail);
+                } else {
+                    let buffer = await getAppleMusicArtwork(session.media.title, session.media.artist)
+                                 || await getDeezerArtwork(session.media.title, session.media.artist);
+
+                if (!buffer) {
+                    sendLogToMain('info', `Using fallback artwork for "${session.media.title}"`, 'ARTWORK');
+                }
+                cachedCoverBuffer = buffer || fallbackBuffer;
+                }
+            }
+
+            Object.assign(PulseResponse, {
+                album: session.media.albumTitle || "Unknown",
+                album_artist: session.media.artist || "Unknown",
+                artists: [session.media.artist || "Unknown"],
+                duration: (session.timeline.duration || 0) * 1000,
+                progress: (session.timeline.position || 0) * 1000,
+                status: isPlaying ? "playing" : "paused",
+                status_id: isPlaying ? 1 : 0,
+                title: session.media.title || "Unknown"
+            });
             return;
         }
 
-        const trackIdentifier = `${session.media.title}-${session.media.artist}`;
-        const isPlaying = session.playback.playbackStatus === 4;
+        if (process.platform === 'linux') {
+            const session = await getLinuxMediaSession();
 
-        if (trackIdentifier !== currentTrackIdentifier) {
-    currentTrackIdentifier = trackIdentifier;
-    sendLogToMain('info', `Now playing: ${session.media.title}`, 'POLLER');
-            
-            // Logic for thumbnail
-            const isTooBig = session.media.thumbnail && session.media.thumbnail.length >= 1000000;
-            const hasThumbnail = session.media.thumbnail && session.media.thumbnail.length > 5000;
+            if (!session || session.isStopped) {
+                if (PulseResponse.status !== "stopped") {
+                    currentTrackIdentifier = "";
+                    Object.assign(PulseResponse, {
+                        status: "stopped",
+                        status_id: 0,
+                        title: "Nothing playing"
+                    });
+                    cachedCoverBuffer = fallbackBuffer;
+                }
+                return;
+            }
 
-            if (session.media.thumbnail && hasThumbnail && !isTooBig) {
-                cachedCoverBuffer = Buffer.from(session.media.thumbnail);
-            } else {
-                // Fetching from API
-                let buffer = await getAppleMusicArtwork(session.media.title, session.media.artist) 
-                             || await getDeezerArtwork(session.media.title, session.media.artist);
-                
+            const trackIdentifier = `${session.title}-${session.artist}`;
+
+            if (trackIdentifier !== currentTrackIdentifier) {
+                currentTrackIdentifier = trackIdentifier;
+                sendLogToMain('info', `Now playing: ${session.title}`, 'POLLER');
+
+                let buffer = null;
+                if (session.artUrl.startsWith('http://') || session.artUrl.startsWith('https://')) {
+                    try {
+                        const imgRes = await fetch(session.artUrl);
+                        if (imgRes.ok) buffer = Buffer.from(await imgRes.arrayBuffer());
+                    } catch {}
+                } else if (session.artUrl.startsWith('file://')) {
+                    try {
+                        buffer = fs.readFileSync(fileURLToPath(session.artUrl));
+                    } catch {}
+                }
+
+                if (!buffer) {
+                    buffer = await getAppleMusicArtwork(session.title, session.artist)
+                             || await getDeezerArtwork(session.title, session.artist);
+                }
+
+                if (!buffer) {
+                    sendLogToMain('info', `Using fallback artwork for "${session.title}"`, 'ARTWORK');
+                }
                 cachedCoverBuffer = buffer || fallbackBuffer;
             }
-        }
 
-        // Update PulseResponse
-        Object.assign(PulseResponse, {
-            album: session.media.albumTitle || "Unknown",
-            album_artist: session.media.artist || "Unknown",
-            artists: [session.media.artist || "Unknown"],
-            duration: (session.timeline.duration || 0) * 1000,
-            progress: (session.timeline.position || 0) * 1000,
-            status: isPlaying ? "playing" : "paused",
-            status_id: isPlaying ? 1 : 0,
-            title: session.media.title || "Unknown"
-        });
-    } catch (e) {
-        log.error("Polling cycle error:", e);
-    }
+            Object.assign(PulseResponse, {
+                album: session.album,
+                album_artist: session.artist,
+                artists: [session.artist],
+                duration: session.durationMs,
+                progress: session.positionMs,
+                status: session.isPlaying ? "playing" : "paused",
+                status_id: session.isPlaying ? 1 : 0,
+                title: session.title
+            });
+        }
 }
+
+let lastPollingError = '';
 
 async function startPolling() {
     try {
         await updateLoop();
+        lastPollingError = '';
     } catch (err) {
-        // Even if updateLoop fails, we want to log it and continue
-        console.error("Polling cycle error:", err);
+        const msg = err?.message || String(err);
+        if (msg !== lastPollingError) {
+            lastPollingError = msg;
+            sendLogToMain('error', `Polling cycle error: ${msg}`, 'POLLER');
+        }
     }
-    
-    // Always wait 1 second after the work is done before starting again
+
     setTimeout(startPolling, 1000);
 }
 
