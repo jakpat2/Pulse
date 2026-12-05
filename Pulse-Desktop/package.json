@@ -3,19 +3,23 @@
   "author": "jakpat",
   "description": "The premium, all-in-one suite for synchronized lyrics, visualizers, and stream widgets. Featuring both a native desktop application and full compatibility with the Tuna OBS plugin. Made by jakpat.",
   "productName": "Pulse-Desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/jakpat2/Pulse.git"
   },
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder"
-  },
+  "start": "electron .",
+  "dist": "electron-builder",
+  "dist:linux": "electron-builder --linux",
+  "dist:win": "electron-builder --win",
+  "dist:all": "electron-builder --win --linux"
+},
   "dependencies": {
     "@coooookies/windows-smtc-monitor": "^1.0.12",
     "cors": "^2.8.6",
+    "dbus-next": "^0.10.2",
     "electron-log": "^5.4.4",
     "electron-store": "^11.0.2",
     "express": "^5.2.1",
@@ -33,6 +37,13 @@
     "portable": {
       "artifactName": "${productName}-${version}.exe",
       "unpackDirName": "Pulse-Desktop"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "icon.png",
+      "category": "AudioVideo"
     }
   },
   "devDependencies": {
