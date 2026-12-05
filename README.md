@@ -23,12 +23,6 @@ Compact, lightweight, and customizable overlays for your stream or desktop. You 
 *   **Compact:** A minimalist music status widget featuring dynamic color extraction based on the album art.
     *   **OBS Source:** `https://pulse.jakpat.dev/overlays/widgets/compact.html`
 
-### 🧊 3D Visualizers
-Spatial, depth-driven overlays built around a 3D perspective stage, camera movement, and floating glassmorphism UI.
-
-*   **Prism:** A 3D kinetic lyric visualizer set on an architectural perspective grid with a subtle camera rig, cover-art-derived accent colors, and a floating glass now-playing pill. Features mood-aware word styling, automatic instrumental break detection, and a 3D track showcase fallback when synced lyrics aren't available.
-    *   **OBS Source:** `https://pulse.jakpat.dev/overlays/3d-visualizers/prism.html`
-
 ### 🖼️ Visualizers
 These tools utilize our premium glassmorphism card engine for a clean, cohesive display.
 
@@ -40,6 +34,12 @@ These tools utilize our premium glassmorphism card engine for a clean, cohesive 
     *   **OBS Source:** `https://pulse.jakpat.dev/overlays/visualizers/studio.html`
 *   **Studio Minus Edition:** Studio Edition without lyrics, allowing for custom layering in OBS.
     *   **OBS Source:** `https://pulse.jakpat.dev/overlays/visualizers/studio-minus.html`
+
+### 🧊 3D Visualizers
+Spatial, depth-driven overlays built around a 3D perspective stage, camera movement, and floating glassmorphism UI.
+
+*   **Prism:** A 3D kinetic lyric visualizer set on an architectural perspective grid with a subtle camera rig, cover-art-derived accent colors, and a floating glass now-playing pill. Features mood-aware word styling, automatic instrumental break detection, and a 3D track showcase fallback when synced lyrics aren't available.
+    *   **OBS Source:** `https://pulse.jakpat.dev/overlays/3d-visualizers/prism.html`
 
 ### 🎤 Lyric Overlays
 High-performance, synchronized lyric engines featuring our **Hybrid Search Strategy** (High-Precision + Fuzzy Fallback) via the [LRCLib API](https://lrclib.net/).
