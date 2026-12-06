@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AETHER // 3D Lyric Cinema</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700&family=Playfair+Display:ital,wght@1,700&family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Syne:wght@700;800&display=swap');
+
+        :root {
+            --accent-1: #ff4d8d;
+            --accent-2: #38bdf8;
+            --surface-border: rgba(255, 255, 255, 0.14);
+            --ink-primary: #f8fafc;
+            --ink-muted: rgba(248, 250, 252, 0.55);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #05060a;
+            color: var(--ink-primary);
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            user-select: none;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* =====================================================================
+           ATMOSPHERIC ARTWORK WASH & CINEMATIC VIGNETTE
+           ===================================================================== */
+        .atmosphere-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 22% 24%, color-mix(in srgb, var(--accent-1) 20%, transparent) 0%, transparent 55%),
+                radial-gradient(circle at 78% 74%, color-mix(in srgb, var(--accent-2) 18%, transparent) 0%, transparent 58%),
+                linear-gradient(165deg, #05060b 0%, #090b13 52%, #040508 100%);
+            transition: background 1.2s ease;
+        }
+
+        #artwork-wash {
+            position: absolute;
+            inset: -24%;
+            background-size: cover;
+            background-position: center;
+            filter: blur(130px) saturate(1.55) brightness(0.24);
+            opacity: 0.88;
+            transform: translate3d(0, 0, 0) scale(1.1);
+            transition: background-image 1.1s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s ease-out;
+            pointer-events: none;
+        }
+
+        #webgl-stage {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            width: 100%;
+            height: 100%;
+            display: block;
+            pointer-events: none;
+        }
+
+        .edge-vignette {
+            position: fixed;
+            inset: 0;
+            z-index: 5;
+            pointer-events: none;
+            background: radial-gradient(ellipse at 50% 48%, transparent 45%, rgba(3, 4, 8, 0.88) 100%);
+        }
+
+        /* =====================================================================
+           AMBIENT HUD OVERLAYS (WAITING / INSTRUMENTAL / FALLBACK SHOWCASE)
+           ===================================================================== */
+        #hud-stage {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: calc(100% - 108px);
+            z-index: 12;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px;
+            pointer-events: none;
+        }
+
+        #status-node {
+            transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        #status-node.is-hidden {
+            opacity: 0;
+            transform: scale(0.95);
+        }
+
+        #instrumental-emblem {
+            position: fixed;
+            bottom: 112px;
+            left: 50%;
+            transform: translateX(-50%) translateY(10px);
+            z-index: 14;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 8px 18px;
+            border-radius: 999px;
+            background: rgba(10, 12, 20, 0.48);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            will-change: transform, opacity;
+        }
+
+        .instrumental-bars {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            height: 16px;
+        }
+
+        .inst-bar {
+            width: 2.5px;
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #ffffff, var(--accent-2));
+            transform: scaleY(0.24);
+            will-change: transform;
+        }
+
+        .instrumental-tag {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            font-weight: 600;
+            letter-spacing: 0.22em;
+            text-indent: 0.22em;
+            text-transform: uppercase;
+            color: rgba(248, 250, 252, 0.65);
+        }
+
+        #fallback-showcase {
+            max-width: min(88vw, 760px);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        #fallback-showcase.is-visible {
+            display: flex;
+        }
+
+        .showcase-title {
+            font-family: 'Syne', sans-serif;
+            font-weight: 800;
+            font-size: clamp(1.9rem, 4.5vw, 3.3rem);
+            line-height: 1.08;
+            letter-spacing: -0.03em;
+            color: #ffffff;
+            text-wrap: balance;
+            text-shadow:
+                0 0 28px color-mix(in srgb, var(--accent-1) 58%, transparent),
+                0 14px 32px rgba(0, 0, 0, 0.88);
+        }
+
+        .showcase-artist {
+            font-family: 'Instrument Serif', Georgia, serif;
+            font-style: italic;
+            font-weight: 400;
+            font-size: clamp(1.35rem, 2.8vw, 2.05rem);
+            line-height: 1.2;
+            color: color-mix(in srgb, var(--accent-2) 40%, rgba(248, 250, 252, 0.9));
+        }
+
+        .showcase-excerpt {
+            margin-top: 8px;
+            max-width: 580px;
+            font-size: clamp(0.95rem, 1.6vw, 1.15rem);
+            font-weight: 500;
+            line-height: 1.55;
+            color: rgba(248, 250, 252, 0.68);
+            text-wrap: balance;
+            transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* =====================================================================
+           FLOATING GLASS NOW-PLAYING PILL (PULSE STANDARD DOCK)
+           ===================================================================== */
+        .floating-dock {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(92vw, 680px);
+            z-index: 40;
+            pointer-events: none;
+        }
+
+        .glass-pill {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 11px 18px 11px 12px;
+            border-radius: 999px;
+            background: linear-gradient(
+                135deg,
+                rgba(20, 24, 36, 0.72) 0%,
+                rgba(10, 12, 20, 0.64) 100%
+            );
+            border: 1px solid var(--surface-border);
+            backdrop-filter: blur(28px) saturate(1.4);
+            -webkit-backdrop-filter: blur(28px) saturate(1.4);
+            box-shadow:
+                0 24px 60px rgba(0, 0, 0, 0.78),
+                0 0 0 1px color-mix(in srgb, var(--accent-1) 16%, transparent),
+                inset 0 1px 0 rgba(255, 255, 255, 0.16);
+            overflow: hidden;
+        }
+
+        #cover-thumb {
+            position: relative;
+            width: 56px;
+            height: 56px;
+            border-radius: 999px;
+            flex-shrink: 0;
+            background-color: #121520;
+            background-size: cover;
+            background-position: center;
+            border: 1.5px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+            overflow: hidden;
+        }
+
+        .paused-badge {
+            position: absolute;
+            inset: 0;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(6, 7, 11, 0.62);
+            backdrop-filter: blur(3px);
+            font-size: 0.95rem;
+            letter-spacing: 0.08em;
+        }
+
+        body.is-paused .paused-badge {
+            display: flex;
+        }
+
+        .track-meta {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .track-header {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .track-titles {
+            min-width: 0;
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            overflow: hidden;
+        }
+
+        #track-title {
+            font-size: 0.98rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: #ffffff;
+        }
+
+        #track-artist {
+            font-size: 0.82rem;
+            font-weight: 500;
+            color: var(--ink-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .track-clock {
+            flex-shrink: 0;
+            font-size: 0.72rem;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            color: var(--ink-muted);
+            letter-spacing: 0.02em;
+        }
+
+        .timeline-rail {
+            width: 100%;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+        }
+
+        #timeline-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--accent-1), var(--accent-2));
+            box-shadow: 0 0 14px color-mix(in srgb, var(--accent-1) 65%, var(--accent-2) 35%);
+            transition: width 0.2s linear;
+        }
+
+        @media (max-width: 640px) {
+            .glass-pill {
+                padding: 9px 14px 9px 10px;
+                gap: 12px;
+            }
+            #cover-thumb {
+                width: 46px;
+                height: 46px;
+            }
+            .track-titles {
+                flex-direction: column;
+                gap: 1px;
+            }
+            #track-title {
+                font-size: 0.88rem;
+            }
+            #track-artist {
+                font-size: 0.74rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="atmosphere-backdrop" aria-hidden="true">
+        <div id="artwork-wash"></div>
+    </div>
+
+    <canvas id="webgl-stage"></canvas>
+
+    <div class="edge-vignette" aria-hidden="true"></div>
+
+    <main id="hud-stage" aria-live="polite">
+        <div id="status-node">
+            <p id="status-text" class="text-xl sm:text-2xl font-semibold tracking-tight text-white/75">
+                Waiting for music...
+            </p>
+        </div>
+
+        <div id="fallback-showcase">
+            <h1 id="showcase-title" class="showcase-title"></h1>
+            <p id="showcase-artist" class="showcase-artist"></p>
+            <p id="showcase-excerpt" class="showcase-excerpt"></p>
+        </div>
+    </main>
+
+    <div id="instrumental-emblem" aria-hidden="true">
+        <div class="instrumental-bars">
+            <span class="inst-bar"></span>
+            <span class="inst-bar"></span>
+            <span class="inst-bar"></span>
+            <span class="inst-bar"></span>
+            <span class="inst-bar"></span>
+            <span class="inst-bar"></span>
+            <span class="inst-bar"></span>
+        </div>
+        <div class="instrumental-tag">INSTRUMENTAL</div>
+    </div>
+
+    <aside class="floating-dock" aria-label="Now Playing">
+        <div class="glass-pill">
+            <div id="cover-thumb">
+                <div class="paused-badge" aria-hidden="true">❚❚</div>
+            </div>
+            <div class="track-meta">
+                <div class="track-header">
+                    <div class="track-titles">
+                        <span id="track-title">No Music Playing</span>
+                        <span id="track-artist">No Music Playing</span>
+                    </div>
+                    <div class="track-clock">
+                        <span id="current-time">0:00</span>
+                        <span>/</span>
+                        <span id="total-time">0:00</span>
+                    </div>
+                </div>
+                <div class="timeline-rail">
+                    <div id="timeline-fill"></div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <script>
+        // =====================================================================
+        // 1. PULSE PLAYER POLLING & SYNC CONFIG
+        // =====================================================================
+        const API_URL = 'http://localhost:1608/';
+        const LYRICS_HOST = 'https://lrclib.net/api';
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const OFFSET = parseFloat(urlParams.get('offset')) || 1.3;
+
+        let currentTrackKey = '';
+        let isPlaying = false;
+
+        let current_lyrics = [];
+        let current_line_index = -1;
+        let current_song_pos = 0;
+        let current_duration = 0;
+        let current_title = '';
+        let current_artist = '';
+        let current_status = 'stopped';
+        let last_tick_time = performance.now();
+        let playback_rate = 1.0;
+
+        let activeLyricsAbortController = null;
+        let activeThemeImage = null;
+
+        // Instrumental break detection & smooth blend state (0 = vocals, 1 = instrumental)
+        const INSTRUMENTAL_INTRO_THRESHOLD = 7.0;
+        const INSTRUMENTAL_INTERLUDE_THRESHOLD = 7.5;
+        let instrumentalBlend = 0;
+        let wasInInstrumental = false;
+        let instBreakSeed = 0;
+
+        // Fallback plain-lyrics excerpt rotator state
+        let fallbackExcerptLines = [];
+        let lastFallbackExcerptIdx = 0;
+        let isFallbackActive = false;
+
+        // Dynamic Cover-Art Color State
+        let accentHex1 = '#ff4d8d';
+        let accentHex2 = '#38bdf8';
+        const accentColor1 = new THREE.Color('#ff4d8d');
+        const accentColor2 = new THREE.Color('#38bdf8');
+
+        const colorSampleCanvas = document.createElement('canvas');
+        const colorSampleCtx = colorSampleCanvas.getContext('2d', { willReadFrequently: true });
+        colorSampleCanvas.width = 24;
+        colorSampleCanvas.height = 24;
+
+        // =====================================================================
+        // 2. THREE.JS 3D WORLD, CRITICALLY DAMPED CAMERA RIG & ARCHITECTURE
+        // =====================================================================
+        const canvas = document.getElementById('webgl-stage');
+        const renderer = new THREE.WebGLRenderer({
+            canvas,
+            antialias: true,
+            alpha: true,
+            powerPreference: 'high-performance'
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x05060a, 0.0064);
+
+        const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 520);
+        camera.position.set(0, 0, 28);
+
+        function smoothDampScalar(current, target, velocityRef, smoothTime, dt) {
+            smoothTime = Math.max(0.0001, smoothTime);
+            const omega = 2.0 / smoothTime;
+            const x = omega * dt;
+            const exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+            const change = current - target;
+            const temp = (velocityRef.v + omega * change) * dt;
+            velocityRef.v = (velocityRef.v - omega * temp) * exp;
+            return target + (change + temp) * exp;
+        }
+
+        function smoothDampVec3(current, target, velVec, smoothTime, dt) {
+            smoothTime = Math.max(0.0001, smoothTime);
+            const omega = 2.0 / smoothTime;
+            const x = omega * dt;
+            const exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+
+            const cx = current.x - target.x;
+            const cy = current.y - target.y;
+            const cz = current.z - target.z;
+
+            const tx = (velVec.x + omega * cx) * dt;
+            const ty = (velVec.y + omega * cy) * dt;
+            const tz = (velVec.z + omega * cz) * dt;
+
+            velVec.x = (velVec.x - omega * tx) * exp;
+            velVec.y = (velVec.y - omega * ty) * exp;
+            velVec.z = (velVec.z - omega * tz) * exp;
+
+            current.x = target.x + (cx + tx) * exp;
+            current.y = target.y + (cy + ty) * exp;
+            current.z = target.z + (cz + tz) * exp;
+        }
+
+        const camRig = {
+            pos: new THREE.Vector3(0, 0, 28),
+            vel: new THREE.Vector3(0, 0, 0),
+            targetPos: new THREE.Vector3(0, 0, 28),
+            quat: new THREE.Quaternion(),
+            targetQuat: new THREE.Quaternion(),
+            fov: 62,
+            fovVel: { v: 0 },
+            targetFov: 62,
+            impulse: 0,
+            beatPulse: 0,
+            lastLineIdx: -1,
+            transitionBlend: 1.0
+        };
+
+        const lyricWorldGroup = new THREE.Group();
+        scene.add(lyricWorldGroup);
+
+        // --- A. Multi-Layered 3D Volumetric Speed Dust & Bokeh Particles ---
+        const PARTICLE_COUNT = 1100;
+        const particleGeo = new THREE.BufferGeometry();
+        const particlePositions = new Float32Array(PARTICLE_COUNT * 3);
+        const particleColors = new Float32Array(PARTICLE_COUNT * 3);
+
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+            particlePositions[i * 3] = (Math.random() - 0.5) * 260;
+            particlePositions[i * 3 + 1] = (Math.random() - 0.5) * 210;
+            particlePositions[i * 3 + 2] = (Math.random() - 0.5) * 440;
+
+            const c = i % 2 === 0 ? accentColor1 : accentColor2;
+            particleColors[i * 3] = c.r;
+            particleColors[i * 3 + 1] = c.g;
+            particleColors[i * 3 + 2] = c.b;
+        }
+        particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+        particleGeo.setAttribute('color', new THREE.BufferAttribute(particleColors, 3));
+
+        const particleMat = new THREE.PointsMaterial({
+            size: 0.78,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const particleSystem = new THREE.Points(particleGeo, particleMat);
+        scene.add(particleSystem);
+
+        // --- B. Infinite 3D Architectural Grid Floor & Ceiling ---
+        const floorGrid = new THREE.GridHelper(460, 46, 0xffffff, 0xffffff);
+        floorGrid.position.y = -34;
+        floorGrid.material.transparent = true;
+        floorGrid.material.opacity = 0.055;
+        scene.add(floorGrid);
+
+        const ceilingGrid = new THREE.GridHelper(460, 46, 0xffffff, 0xffffff);
+        ceilingGrid.position.y = 34;
+        ceilingGrid.material.transparent = true;
+        ceilingGrid.material.opacity = 0.035;
+        scene.add(ceilingGrid);
+
+        // --- C. Kinetic Tunnel Portal Rings (Adds strong Z-speed sensation) ---
+        const tunnelGroup = new THREE.Group();
+        scene.add(tunnelGroup);
+        const tunnelRings = [];
+        const TUNNEL_RING_COUNT = 14;
+        const TUNNEL_SPACING = 36;
+
+        for (let i = 0; i < TUNNEL_RING_COUNT; i++) {
+            const ringGeo = new THREE.RingGeometry(28, 28.22, 64);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: i % 2 === 0 ? accentColor1 : accentColor2,
+                transparent: true,
+                opacity: 0.08,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.position.z = 20 - i * TUNNEL_SPACING;
+            tunnelGroup.add(ring);
+            tunnelRings.push(ring);
+        }
+
+        // --- D. Floating 3D Geometric Monolith Shards ---
+        const shardGroup = new THREE.Group();
+        scene.add(shardGroup);
+        const floatingShards = [];
+        const shardGeos = [
+            new THREE.OctahedronGeometry(1.7, 0),
+            new THREE.TetrahedronGeometry(1.9, 0),
+            new THREE.IcosahedronGeometry(1.5, 0)
+        ];
+
+        for (let i = 0; i < 32; i++) {
+            const mat = new THREE.MeshBasicMaterial({
+                color: i % 2 === 0 ? accentColor1 : accentColor2,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.16,
+                blending: THREE.AdditiveBlending
+            });
+            const mesh = new THREE.Mesh(shardGeos[i % shardGeos.length], mat);
+            mesh.position.set(
+                (Math.random() - 0.5) * 155,
+                (Math.random() - 0.5) * 95,
+                -i * 18
+            );
+            mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+            const scale = 0.75 + Math.random() * 1.9;
+            mesh.scale.setScalar(scale);
+            shardGroup.add(mesh);
+            floatingShards.push({
+                mesh,
+                rotSpeedX: (Math.random() - 0.5) * 0.55,
+                rotSpeedY: (Math.random() - 0.5) * 0.55
+            });
+        }
+
+        // --- E. 3D Frequency Gyroscope Core ---
+        const gyroGroup = new THREE.Group();
+        gyroGroup.visible = false;
+        scene.add(gyroGroup);
+
+        const gyroRings = [];
+        for (let r = 0; r < 3; r++) {
+            const torusGeo = new THREE.TorusGeometry(4.4 + r * 1.65, 0.06, 12, 72);
+            const torusMat = new THREE.MeshBasicMaterial({
+                color: r % 2 === 0 ? accentColor1 : accentColor2,
+                transparent: true,
+                opacity: 0.55,
+                blending: THREE.AdditiveBlending
+            });
+            const torus = new THREE.Mesh(torusGeo, torusMat);
+            gyroGroup.add(torus);
+            gyroRings.push(torus);
+        }
+
+        // =====================================================================
+        // 3. PER-WORD 3D MESH, EXTRUDED DEPTH & PACE-ADAPTIVE CHOREOGRAPHY
+        // =====================================================================
+        function analyzeLineMood(words, lineDuration) {
+            const rawLine = words.map(w => w.text).join(' ').trim();
+            const lettersOnly = rawLine.replace(/[^A-Za-z]/g, '');
+            const isAllCapsLine = lettersOnly.length >= 4 && lettersOnly === lettersOnly.toUpperCase();
+            const isPureAside = /^(\(.*\)|\[.*\])$/.test(rawLine);
+
+            const safeDur = Math.max(0.35, lineDuration || 2.5);
+            const charsPerSec = lettersOnly.length / safeDur;
+            const wordsPerSec = words.length / safeDur;
+
+            const speedFactor = Math.max(0, Math.min(1,
+                Math.max((charsPerSec - 12.5) / 9.5, (wordsPerSec - 2.8) / 2.4)
+            ));
+            const isFast = speedFactor > 0.35;
+
+            return { isAllCapsLine, isPureAside, speedFactor, isFast, charsPerSec };
+        }
+
+        function classifyWordStyle(token, state, lineMood) {
+            const opens = (token.match(/[\(\[]/g) || []).length;
+            const closes = (token.match(/[\)\]]/g) || []).length;
+            const isParen = state.parenDepth > 0 || opens > 0 || closes > 0;
+            state.parenDepth = Math.max(0, state.parenDepth + opens - closes);
+
+            const doubleQuotes = (token.match(/"/g) || []).length;
+            const isQuoted = state.inDoubleQuote || doubleQuotes > 0;
+            if (doubleQuotes % 2 === 1) state.inDoubleQuote = !state.inDoubleQuote;
+
+            const strippedPunct = token.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+            const alphaOnly = strippedPunct.replace(/[^A-Za-z]/g, '');
+
+            const hasExclaim = /!/.test(token);
+            const hasQuestion = /\?/.test(token);
+            const hasDigit = /\d/.test(strippedPunct);
+            const hasStutterOrStretch =
+                /([A-Za-z])\1{2,}/.test(alphaOnly) ||
+                /^[A-Za-z]{1,4}(?:-[A-Za-z]{1,6})+$/.test(strippedPunct);
+
+            const isAllCapsWord =
+                (alphaOnly.length >= 2 && alphaOnly === alphaOnly.toUpperCase()) ||
+                (alphaOnly.length === 1 && lineMood.isAllCapsLine);
+
+            if (isParen) {
+                return { font: 'italic 400 84px "Instrument Serif", Georgia, serif', type: 'paren' };
+            }
+            if (hasDigit) {
+                return { font: '700 76px "JetBrains Mono", monospace', type: 'num' };
+            }
+            if (hasExclaim) {
+                return { font: 'italic 700 86px "Playfair Display", Georgia, serif', type: 'exclaim' };
+            }
+            if (hasQuestion) {
+                return { font: 'italic 400 86px "Instrument Serif", Georgia, serif', type: 'question' };
+            }
+            if (hasStutterOrStretch) {
+                return { font: '500 74px "JetBrains Mono", monospace', type: 'stretch' };
+            }
+            if (isAllCapsWord) {
+                return { font: '800 90px "Syne", sans-serif', type: 'caps' };
+            }
+            if (isQuoted) {
+                return { font: 'italic 400 84px "Instrument Serif", Georgia, serif', type: 'quote' };
+            }
+            return { font: '700 80px "Plus Jakarta Sans", sans-serif', type: 'normal' };
+        }
+
+        function paintWordTexture(wordNode, stateMode) {
+            const { canvas: c, ctx, text, font, type } = wordNode;
+            ctx.clearRect(0, 0, c.width, c.height);
+            ctx.font = font;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            const cx = c.width / 2;
+            const cy = c.height / 2;
+
+            if (stateMode === 'peak') {
+                ctx.fillStyle = '#ffffff';
+                ctx.shadowColor = accentHex1;
+                ctx.shadowBlur = 36;
+                ctx.fillText(text, cx, cy);
+
+                ctx.shadowColor = accentHex2;
+                ctx.shadowBlur = 20;
+                ctx.fillText(text, cx, cy);
+            } else if (stateMode === 'sung') {
+                ctx.fillStyle = type === 'paren' ? '#e0f2fe' : '#f8fafc';
+                ctx.shadowColor = accentHex1;
+                ctx.shadowBlur = 16;
+                ctx.fillText(text, cx, cy);
+            } else if (stateMode === 'active-line') {
+                ctx.fillStyle = type === 'paren'
+                    ? 'rgba(200, 235, 255, 0.84)'
+                    : 'rgba(248, 250, 252, 0.84)';
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+                ctx.shadowBlur = 12;
+                ctx.fillText(text, cx, cy);
+            } else {
+                ctx.fillStyle = type === 'paren'
+                    ? 'rgba(186, 230, 253, 0.48)'
+                    : 'rgba(248, 250, 252, 0.46)';
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+                ctx.shadowBlur = 10;
+                ctx.fillText(text, cx, cy);
+            }
+
+            wordNode.texture.needsUpdate = true;
+            wordNode.paintState = stateMode;
+        }
+
+        const measureCanvas = document.createElement('canvas');
+        const measureCtx = measureCanvas.getContext('2d');
+
+        function build3DLineChoreography(lineObj, index, cumulativeZ) {
+            const nextLine = current_lyrics[index + 1];
+            const rawDuration = nextLine ? Math.max(0.3, nextLine.time - lineObj.time) : 4.5;
+            const mood = analyzeLineMood(lineObj.words, rawDuration);
+            const parseState = { parenDepth: 0, inDoubleQuote: false };
+
+            const spd = mood.speedFactor;
+
+            const stepZ = THREE.MathUtils.lerp(-38, -23, spd);
+            const baseZ = cumulativeZ;
+
+            const spiralAngle = index * THREE.MathUtils.lerp(1.24, 0.72, spd);
+            const baseRadius = 15 + (index % 3) * 7.5;
+            const radius = THREE.MathUtils.lerp(baseRadius, 5.2 + (index % 2) * 3.0, spd);
+
+            const lineAnchorPos = new THREE.Vector3(
+                Math.cos(spiralAngle) * radius,
+                Math.sin(spiralAngle * 0.82) * (radius * 0.65),
+                baseZ
+            );
+
+            const rotDamp = THREE.MathUtils.lerp(1.0, 0.34, spd);
+            const lineEuler = new THREE.Euler(
+                Math.sin(index * 0.88) * 0.24 * rotDamp,
+                Math.cos(index * 0.74) * 0.40 * rotDamp,
+                Math.sin(index * 1.32) * 0.20 * rotDamp,
+                'YXZ'
+            );
+            const lineQuat = new THREE.Quaternion().setFromEuler(lineEuler);
+
+            const wordSpecs = lineObj.words.map((w) => {
+                const style = classifyWordStyle(w.text, parseState, mood);
+                measureCtx.font = style.font;
+                const pxWidth = Math.max(48, measureCtx.measureText(w.text).width);
+                return { text: w.text, font: style.font, type: style.type, pxWidth };
+            });
+
+            const PX_TO_WORLD = mood.isAllCapsLine ? 0.025 : (mood.isPureAside ? 0.019 : 0.022);
+            const WORD_GAP = 0.75;
+            const MAX_ROW_WIDTH = 22.0;
+
+            const rows = [[]];
+            let currentRowWidth = 0;
+
+            wordSpecs.forEach((spec) => {
+                const worldW = spec.pxWidth * PX_TO_WORLD;
+                if (rows[rows.length - 1].length > 0 && currentRowWidth + worldW > MAX_ROW_WIDTH) {
+                    rows.push([]);
+                    currentRowWidth = 0;
+                }
+                rows[rows.length - 1].push({ ...spec, worldW });
+                currentRowWidth += worldW + WORD_GAP;
+            });
+
+            const rowHeight = 2.45;
+            const totalHeight = (rows.length - 1) * rowHeight;
+            const wordNodes = [];
+            let flatWordIndex = 0;
+
+            rows.forEach((row, rIdx) => {
+                const rowTotalW = row.reduce((sum, item) => sum + item.worldW, 0) + Math.max(0, row.length - 1) * WORD_GAP;
+                let cursorX = -rowTotalW / 2;
+                const localY = (totalHeight / 2) - rIdx * rowHeight;
+
+                row.forEach((item) => {
+                    const localX = cursorX + item.worldW / 2;
+                    cursorX += item.worldW + WORD_GAP;
+
+                    const padPx = 84;
+                    const texW = Math.min(1024, Math.ceil(item.pxWidth + padPx));
+                    const texH = 160;
+                    const wCanvas = document.createElement('canvas');
+                    wCanvas.width = texW;
+                    wCanvas.height = texH;
+                    const wCtx = wCanvas.getContext('2d');
+
+                    const texture = new THREE.CanvasTexture(wCanvas);
+                    texture.minFilter = THREE.LinearFilter;
+                    texture.magFilter = THREE.LinearFilter;
+
+                    const planeW = texW * PX_TO_WORLD;
+                    const planeH = texH * PX_TO_WORLD;
+                    const geometry = new THREE.PlaneGeometry(planeW, planeH);
+
+                    const material = new THREE.MeshBasicMaterial({
+                        map: texture,
+                        transparent: true,
+                        opacity: 0,
+                        depthWrite: false,
+                        side: THREE.DoubleSide
+                    });
+
+                    const shadowMat = new THREE.MeshBasicMaterial({
+                        map: texture,
+                        color: 0x05070e,
+                        transparent: true,
+                        opacity: 0,
+                        depthWrite: false,
+                        side: THREE.DoubleSide
+                    });
+
+                    const mesh = new THREE.Mesh(geometry, material);
+                    const shadowMesh = new THREE.Mesh(geometry, shadowMat);
+                    shadowMesh.position.set(0.14, -0.16, -0.32);
+                    mesh.add(shadowMesh);
+
+                    const localOffset = new THREE.Vector3(localX, localY, 0).applyQuaternion(lineQuat);
+                    const targetWorldPos = lineAnchorPos.clone().add(localOffset);
+
+                    const spawnDist = THREE.MathUtils.lerp(26 + (flatWordIndex % 4) * 6, 11 + (flatWordIndex % 3) * 3, spd);
+                    const goldenAngle = (index * 7 + flatWordIndex * 2.39996);
+                    const elevation = Math.sin(flatWordIndex * 1.7 + index) * 0.85;
+                    const spawnDir = new THREE.Vector3(
+                        Math.cos(goldenAngle) * Math.cos(elevation),
+                        Math.sin(elevation),
+                        Math.sin(goldenAngle) * Math.cos(elevation) * 0.85
+                    ).normalize().multiplyScalar(spawnDist);
+
+                    const spawnWorldPos = targetWorldPos.clone().add(spawnDir);
+
+                    const arcScale = THREE.MathUtils.lerp(6.5, 2.2, spd);
+                    const arcMidPos = targetWorldPos.clone().lerp(spawnWorldPos, 0.52);
+                    arcMidPos.y += Math.sin(flatWordIndex * 1.9 + index) * arcScale;
+                    arcMidPos.x += Math.cos(flatWordIndex * 1.5 + index) * arcScale;
+
+                    const tumbleDamp = THREE.MathUtils.lerp(1.0, 0.35, spd);
+                    const tumbleEuler = new THREE.Euler(
+                        Math.sin(flatWordIndex * 2.1 + index) * 1.05 * tumbleDamp,
+                        Math.cos(flatWordIndex * 1.7 + index) * 1.15 * tumbleDamp,
+                        Math.sin(flatWordIndex * 1.3) * 0.75 * tumbleDamp,
+                        'YXZ'
+                    );
+                    const spawnQuat = lineQuat.clone().multiply(new THREE.Quaternion().setFromEuler(tumbleEuler));
+
+                    const scatterDir = new THREE.Vector3(
+                        Math.cos(goldenAngle + 1.2) * THREE.MathUtils.lerp(14, 8, spd),
+                        Math.sin(goldenAngle + 0.8) * THREE.MathUtils.lerp(11, 6, spd),
+                        THREE.MathUtils.lerp(18, 24, spd) + (flatWordIndex % 3) * 5
+                    ).applyQuaternion(lineQuat);
+
+                    mesh.position.copy(spawnWorldPos);
+                    mesh.quaternion.copy(spawnQuat);
+                    mesh.visible = false;
+                    lyricWorldGroup.add(mesh);
+
+                    const node = {
+                        text: item.text,
+                        font: item.font,
+                        type: item.type,
+                        canvas: wCanvas,
+                        ctx: wCtx,
+                        texture,
+                        geometry,
+                        material,
+                        shadowMat,
+                        mesh,
+                        shadowMesh,
+                        targetPos: targetWorldPos,
+                        arcMidPos,
+                        spawnPos: spawnWorldPos,
+                        scatterDir,
+                        targetQuat: lineQuat.clone(),
+                        spawnQuat,
+                        wordIndex: flatWordIndex,
+                        assembly: 0,
+                        popBoost: 0,
+                        paintState: ''
+                    };
+
+                    paintWordTexture(node, 'resting');
+                    wordNodes.push(node);
+                    flatWordIndex++;
+                });
+            });
+
+            lineObj.mood = mood;
+            lineObj.anchorPos = lineAnchorPos;
+            lineObj.quat = lineQuat;
+            lineObj.wordNodes = wordNodes;
+            lineObj.disassembledForBreak = false;
+            lineObj.lastActiveWord = -2;
+            lineObj.lastSungCutoff = -2;
+            lineObj.lastFinished = null;
+
+            return cumulativeZ + stepZ;
+        }
+
+        // =====================================================================
+        // 4. STAGE TEARDOWN, STATUS & COVER-ART COLOR EXTRACTION
+        // =====================================================================
+        function teardownStage() {
+            for (const line of current_lyrics) {
+                if (line.wordNodes) {
+                    for (const wn of line.wordNodes) {
+                        if (wn.mesh && wn.shadowMesh) {
+                            wn.mesh.remove(wn.shadowMesh);
+                        }
+                        if (wn.mesh) lyricWorldGroup.remove(wn.mesh);
+                        if (wn.geometry) wn.geometry.dispose();
+                        if (wn.material) wn.material.dispose();
+                        if (wn.shadowMat) wn.shadowMat.dispose();
+                        if (wn.texture) wn.texture.dispose();
+                    }
+                }
+            }
+            current_lyrics = [];
+            current_line_index = -1;
+            instrumentalBlend = 0;
+            wasInInstrumental = false;
+            instBreakSeed = 0;
+            isFallbackActive = false;
+            fallbackExcerptLines = [];
+            lastFallbackExcerptIdx = 0;
+
+            const fallbackEl = document.getElementById('fallback-showcase');
+            if (fallbackEl) fallbackEl.classList.remove('is-visible');
+        }
+
+        function formatTime(seconds) {
+            if (isNaN(seconds) || seconds < 0) return '0:00';
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function setStatus(msg) {
+            teardownStage();
+            const statusNode = document.getElementById('status-node');
+            const statusText = document.getElementById('status-text');
+            if (statusText) statusText.textContent = msg;
+            if (statusNode) statusNode.classList.remove('is-hidden');
+        }
+
+        function hideStatus() {
+            const statusNode = document.getElementById('status-node');
+            if (statusNode) statusNode.classList.add('is-hidden');
+        }
+
+        function renderFallbackShowcase(title, artistStr, plainLyricsText) {
+            teardownStage();
+            hideStatus();
+
+            isFallbackActive = true;
+            const fallbackEl = document.getElementById('fallback-showcase');
+            const titleEl = document.getElementById('showcase-title');
+            const artistEl = document.getElementById('showcase-artist');
+            const excerptEl = document.getElementById('showcase-excerpt');
+
+            if (titleEl) titleEl.textContent = title || 'Unknown Track';
+            if (artistEl) artistEl.textContent = artistStr || 'Unknown Artist';
+
+            if (plainLyricsText && typeof plainLyricsText === 'string') {
+                fallbackExcerptLines = plainLyricsText
+                    .split('\n')
+                    .map(l => l.replace(/\[.*?\]/g, '').trim())
+                    .filter(l => l.length > 0 && !/^(\(.*\)|\[.*\])$/.test(l));
+            }
+
+            if (excerptEl) {
+                if (fallbackExcerptLines.length > 0) {
+                    excerptEl.textContent = fallbackExcerptLines[0];
+                    excerptEl.style.display = 'block';
+                } else {
+                    excerptEl.textContent = '';
+                    excerptEl.style.display = 'none';
+                }
+            }
+
+            if (fallbackEl) fallbackEl.classList.add('is-visible');
+        }
+
+        function tuneAccent(r, g, b, fallbackHex) {
+            const peak = Math.max(r, g, b);
+            if (peak < 42) return fallbackHex;
+            const boost = peak < 155 ? 175 / peak : 1.05;
+            const nr = Math.min(255, Math.round(r * boost));
+            const ng = Math.min(255, Math.round(g * boost));
+            const nb = Math.min(255, Math.round(b * boost));
+            return `rgb(${nr}, ${ng}, ${nb})`;
+        }
+
+        function samplePatchAverage(cx, cy, radius, canvasW, canvasH) {
+            const x0 = Math.max(0, cx - radius);
+            const y0 = Math.max(0, cy - radius);
+            const x1 = Math.min(canvasW - 1, cx + radius);
+            const y1 = Math.min(canvasH - 1, cy + radius);
+            const w = Math.max(1, x1 - x0 + 1);
+            const h = Math.max(1, y1 - y0 + 1);
+
+            const pixels = colorSampleCtx.getImageData(x0, y0, w, h).data;
+            let rSum = 0;
+            let gSum = 0;
+            let bSum = 0;
+            let count = 0;
+
+            for (let i = 0; i < pixels.length; i += 4) {
+                rSum += pixels[i];
+                gSum += pixels[i + 1];
+                bSum += pixels[i + 2];
+                count++;
+            }
+
+            return [
+                Math.round(rSum / count),
+                Math.round(gSum / count),
+                Math.round(bSum / count)
+            ];
+        }
+
+        function applyPalette(c1, c2) {
+            accentHex1 = c1;
+            accentHex2 = c2;
+            accentColor1.set(c1);
+            accentColor2.set(c2);
+
+            document.documentElement.style.setProperty('--accent-1', c1);
+            document.documentElement.style.setProperty('--accent-2', c2);
+
+            floatingShards.forEach((s, idx) => {
+                s.mesh.material.color.copy(idx % 2 === 0 ? accentColor1 : accentColor2);
+            });
+            gyroRings.forEach((r, idx) => {
+                r.material.color.copy(idx % 2 === 0 ? accentColor1 : accentColor2);
+            });
+            tunnelRings.forEach((r, idx) => {
+                r.material.color.copy(idx % 2 === 0 ? accentColor1 : accentColor2);
+            });
+
+            const colAttr = particleGeo.attributes.color;
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const col = i % 2 === 0 ? accentColor1 : accentColor2;
+                colAttr.setXYZ(i, col.r, col.g, col.b);
+            }
+            colAttr.needsUpdate = true;
+
+            current_lyrics.forEach(line => {
+                if (line.wordNodes) {
+                    line.wordNodes.forEach(wn => {
+                        if (wn.mesh.visible && wn.paintState) {
+                            paintWordTexture(wn, wn.paintState);
+                        }
+                    });
+                }
+            });
+        }
+
+        function updateVisualTheme(coverUrl) {
+            if (!coverUrl) return;
+            const timestamped = coverUrl + (coverUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+
+            const wash = document.getElementById('artwork-wash');
+            const thumb = document.getElementById('cover-thumb');
+            if (wash) wash.style.backgroundImage = `url("${timestamped}")`;
+            if (thumb) thumb.style.backgroundImage = `url("${timestamped}")`;
+
+            if (activeThemeImage) {
+                activeThemeImage.onload = null;
+                activeThemeImage.onerror = null;
+                activeThemeImage.src = '';
+            }
+
+            const img = new Image();
+            activeThemeImage = img;
+            img.crossOrigin = 'Anonymous';
+            img.onload = () => {
+                if (activeThemeImage !== img) return;
+                try {
+                    const sw = colorSampleCanvas.width;
+                    const sh = colorSampleCanvas.height;
+                    colorSampleCtx.clearRect(0, 0, sw, sh);
+                    colorSampleCtx.drawImage(img, 0, 0, sw, sh);
+
+                    const s1 = samplePatchAverage(6, 7, 2, sw, sh);
+                    const s2 = samplePatchAverage(17, 16, 2, sw, sh);
+
+                    applyPalette(
+                        tuneAccent(s1[0], s1[1], s1[2], '#ff4d8d'),
+                        tuneAccent(s2[0], s2[1], s2[2], '#38bdf8')
+                    );
+                } catch (e) {
+                    applyPalette('#ff4d8d', '#38bdf8');
+                }
+            };
+            img.onerror = () => {
+                if (activeThemeImage === img) applyPalette('#ff4d8d', '#38bdf8');
+            };
+            img.src = timestamped;
+        }
+
+        // =====================================================================
+        // 5. LRCLIB LYRIC FETCHING & PARSING
+        // =====================================================================
+        async function getLyrics(title, artists, duration, requestTrackKey) {
+            if (activeLyricsAbortController) {
+                activeLyricsAbortController.abort();
+            }
+            const controller = new AbortController();
+            activeLyricsAbortController = controller;
+            const { signal } = controller;
+
+            setStatus('Searching lyrics...');
+
+            const cleanTitle = title.replace(/\(feat.*?\)|\[.*?\]|\(Official.*?\)/gi, '').split('-')[0].trim();
+            const cleanArtist = (artists[0] || 'Unknown Artist').replace(/- Topic/gi, '').trim();
+            const artistStr = artists.join(', ');
+            const roundedDuration = duration ? Math.round(duration) : null;
+            let plainFallback = null;
+
+            if (roundedDuration) {
+                try {
+                    const getUrl = `${LYRICS_HOST}/get?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(cleanArtist)}&duration=${roundedDuration}`;
+                    const response = await fetch(getUrl, { signal });
+                    if (signal.aborted || requestTrackKey !== currentTrackKey) return;
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (signal.aborted || requestTrackKey !== currentTrackKey) return;
+                        if (data && data.syncedLyrics) {
+                            renderLyrics(data.syncedLyrics);
+                            return;
+                        }
+                        if (data && data.plainLyrics) {
+                            plainFallback = data.plainLyrics;
+                        }
+                    }
+                } catch (e) {
+                    if (e && e.name === 'AbortError') return;
+                }
+            }
+
+            try {
+                const searchUrl = `${LYRICS_HOST}/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(cleanArtist)}`;
+                const response = await fetch(searchUrl, { signal });
+                if (signal.aborted || requestTrackKey !== currentTrackKey) return;
+                if (!response.ok) throw new Error();
+
+                const results = await response.json();
+                if (signal.aborted || requestTrackKey !== currentTrackKey) return;
+
+                const validResults = Array.isArray(results) ? results : [];
+                const syncedResults = validResults.filter(r => r.syncedLyrics);
+
+                let match = syncedResults.find(r => duration && Math.abs(r.duration - duration) < 4);
+                if (!match && syncedResults.length > 0) {
+                    if (syncedResults[0].trackName && syncedResults[0].trackName.toLowerCase() === cleanTitle.toLowerCase()) {
+                        match = syncedResults[0];
+                    }
+                }
+
+                if (match && match.syncedLyrics) {
+                    renderLyrics(match.syncedLyrics);
+                    return;
+                }
+
+                if (!plainFallback) {
+                    const plainMatch = validResults.find(r => r.plainLyrics && (!duration || Math.abs(r.duration - duration) < 5))
+                        || validResults.find(r => r.plainLyrics);
+                    if (plainMatch) {
+                        plainFallback = plainMatch.plainLyrics;
+                    }
+                }
+
+                renderFallbackShowcase(title, artistStr, plainFallback);
+            } catch (e) {
+                if (e && e.name === 'AbortError') return;
+                if (requestTrackKey === currentTrackKey) {
+                    renderFallbackShowcase(title, artistStr, plainFallback);
+                }
+            }
+        }
+
+        function renderLyrics(syncedText) {
+            teardownStage();
+            hideStatus();
+
+            const lines = syncedText.split('\n');
+            const timeRegex = /\[(\d+):(\d+)(?:[.:](\d+))?\]/;
+
+            for (const line of lines) {
+                const match = line.match(timeRegex);
+                if (match) {
+                    const mins = parseInt(match[1], 10);
+                    const secs = parseInt(match[2], 10);
+                    const msStr = match[3] || '0';
+                    const ms = parseInt(msStr.padEnd(3, '0').substring(0, 3), 10);
+                    const totalSeconds = mins * 60 + secs + (ms / 1000);
+
+                    const content = line.replace(/\[.*?\]/, '').trim();
+                    if (!content) continue;
+
+                    const words = content.split(/\s+/).map(w => ({ text: w }));
+                    current_lyrics.push({ time: totalSeconds, words });
+                }
+            }
+
+            current_lyrics.sort((a, b) => a.time - b.time);
+
+            if (current_lyrics.length === 0) {
+                renderFallbackShowcase(current_title, current_artist, null);
+                return;
+            }
+
+            let cumulativeZ = 0;
+            current_lyrics.forEach((lineObj, i) => {
+                cumulativeZ = build3DLineChoreography(lineObj, i, cumulativeZ);
+            });
+        }
+
+        // =====================================================================
+        // 6. VOCAL PACING & INSTRUMENTAL BREAK DETECTION
+        // =====================================================================
+        function lerpFactor(rate, dt) {
+            return 1 - Math.exp(-rate * dt);
+        }
+
+        function smoothstep(edge0, edge1, x) {
+            const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
+            return t * t * (3 - 2 * t);
+        }
+
+        function estimateNaturalVocalDuration(lineData, rawLineDuration) {
+            if (!lineData || !lineData.words || lineData.words.length === 0) {
+                return Math.min(rawLineDuration, 1.5);
+            }
+
+            const words = lineData.words;
+            const totalChars = words.reduce((acc, w) => acc + w.text.length, 0);
+
+            let stretchBonus = 0;
+            let punctuationBonus = 0;
+            for (const w of words) {
+                if (/([A-Za-z])\1{2,}/.test(w.text)) stretchBonus += 0.45;
+                if (/[.!?…]$/.test(w.text)) punctuationBonus += 0.35;
+                else if (/[,;:—–-]$/.test(w.text)) punctuationBonus += 0.2;
+            }
+
+            const estimated =
+                0.75 +
+                (words.length * 0.36) +
+                (totalChars * 0.045) +
+                stretchBonus +
+                punctuationBonus;
+
+            const naturalDuration = Math.max(1.3, Math.min(6.8, estimated));
+
+            if (rawLineDuration <= naturalDuration * 1.35) {
+                return Math.min(
+                    rawLineDuration * 0.96,
+                    Math.max(rawLineDuration * 0.84, naturalDuration)
+                );
+            }
+            return Math.min(rawLineDuration * 0.85, naturalDuration);
+        }
+
+        function computeInstrumentalTarget(activeIdx) {
+            if (!isPlaying || current_lyrics.length === 0) return 0;
+
+            if (activeIdx < 0) {
+                const firstTime = current_lyrics[0].time;
+                const remaining = firstTime - current_song_pos;
+                if (firstTime >= INSTRUMENTAL_INTRO_THRESHOLD && remaining > 2.2) {
+                    const fadeIn = Math.min(1, Math.max(0, current_song_pos / 1.4));
+                    const fadeOut = Math.min(1, (remaining - 2.2) / 1.4);
+                    return Math.max(0, Math.min(1, Math.min(fadeIn, fadeOut)));
+                }
+                return 0;
+            }
+
+            const currentLine = current_lyrics[activeIdx];
+            const nextLine = current_lyrics[activeIdx + 1];
+            if (!currentLine) return 0;
+
+            if (!nextLine) {
+                const outroVocalEnd = currentLine.time + estimateNaturalVocalDuration(currentLine, 6.8);
+                const breakStart = outroVocalEnd + 3.2;
+                const trackEnd = current_duration > 0 ? current_duration : (breakStart + 16.0);
+                const breakEnd = trackEnd - 3.5;
+
+                if ((breakEnd - breakStart) < 8.5) return 0;
+                if (current_song_pos <= breakStart || current_song_pos >= breakEnd) return 0;
+
+                const fadeIn = Math.min(1, (current_song_pos - breakStart) / 1.8);
+                const fadeOut = Math.min(1, (breakEnd - current_song_pos) / 2.2);
+                return Math.max(0, Math.min(1, Math.min(fadeIn, fadeOut)));
+            }
+
+            const gap = nextLine.time - currentLine.time;
+            const naturalVocalFinish = estimateNaturalVocalDuration(currentLine, gap);
+            const breakStart = currentLine.time + naturalVocalFinish + 0.85;
+            const breakEnd = nextLine.time - 2.0;
+
+            if ((breakEnd - breakStart) < 3.2 || gap < INSTRUMENTAL_INTERLUDE_THRESHOLD) return 0;
+            if (current_song_pos <= breakStart || current_song_pos >= breakEnd) return 0;
+
+            const fadeIn = Math.min(1, (current_song_pos - breakStart) / 1.35);
+            const fadeOut = Math.min(1, (breakEnd - current_song_pos) / 1.35);
+            return Math.max(0, Math.min(1, Math.min(fadeIn, fadeOut)));
+        }
+
+        function updateInstrumentalHUD(now) {
+            const instEl = document.getElementById('instrumental-emblem');
+            if (!instEl) return;
+
+            if (instrumentalBlend < 0.015) {
+                if (instEl.style.visibility !== 'hidden') {
+                    instEl.style.visibility = 'hidden';
+                    instEl.style.opacity = '0';
+                }
+                return;
+            }
+
+            instEl.style.visibility = 'visible';
+            instEl.style.opacity = (instrumentalBlend * 0.88).toFixed(3);
+            const lift = (1 - instrumentalBlend) * 12;
+            instEl.style.transform = `translate3d(-50%, ${lift.toFixed(1)}px, 0)`;
+
+            const bars = instEl.firstElementChild ? instEl.firstElementChild.children : null;
+            if (bars) {
+                for (let i = 0; i < bars.length; i++) {
+                    const centerBias = 1 - Math.abs(i - 3) * 0.14;
+                    const wave = 0.24 + (
+                        Math.abs(Math.sin(now * 0.0042 + i * 0.85)) * 0.48 +
+                        Math.abs(Math.cos(now * 0.0072 - i * 0.65)) * 0.22
+                    ) * centerBias * instrumentalBlend;
+                    bars[i].style.transform = `scaleY(${wave.toFixed(3)})`;
+                }
+            }
+        }
+
+        // =====================================================================
+        // 7. 3D CINEMA FLIGHT & WORD CHOREOGRAPHY UPDATE LOOP
+        // =====================================================================
+        const tmpVec = new THREE.Vector3();
+        const tmpArcVec = new THREE.Vector3();
+        const tmpQuat = new THREE.Quaternion();
+        const scratchLinePos = new THREE.Vector3();
+        const scratchLineQuat = new THREE.Quaternion();
+        const scratchNextPos = new THREE.Vector3();
+        const scratchNextQuat = new THREE.Quaternion();
+        const scratchOffset = new THREE.Vector3();
+        const scratchLookTarget = new THREE.Vector3();
+        const scratchLookQuat = new THREE.Quaternion();
+        const scratchOrbitEuler = new THREE.Euler();
+        const dummyCamObj = new THREE.Object3D();
+
+        function evalBezierQuad(p0, p1, p2, t, outVec) {
+            const inv = 1 - t;
+            const a = inv * inv;
+            const b = 2 * inv * t;
+            const c = t * t;
+            outVec.set(
+                a * p0.x + b * p1.x + c * p2.x,
+                a * p0.y + b * p1.y + c * p2.y,
+                a * p0.z + b * p1.z + c * p2.z
+            );
+            return outVec;
+        }
+
+        function computeLineCameraPose(lineObj, t, outPos, outQuat) {
+            const spd = lineObj.mood.speedFactor;
+            const standOff = lineObj.mood.isAllCapsLine ? 15.5 : THREE.MathUtils.lerp(18.0, 16.2, spd);
+
+            const swayAmp = THREE.MathUtils.lerp(1.0, 0.28, spd);
+            const swayX = Math.sin(t * 1.05) * 1.35 * swayAmp;
+            const swayY = Math.cos(t * 0.85) * 0.95 * swayAmp;
+
+            tmpVec.set(swayX, swayY, standOff).applyQuaternion(lineObj.quat);
+            outPos.copy(lineObj.anchorPos).add(tmpVec);
+            outQuat.copy(lineObj.quat);
+        }
+
+        function update3DWorld(activeIdx, now, dt) {
+            const total = current_lyrics.length;
+            const t = now * 0.001;
+            const inst = instrumentalBlend;
+            const inInstrumental = inst > 0.08;
+
+            if (inInstrumental && !wasInInstrumental) {
+                instBreakSeed = Math.max(0, activeIdx) * 1.73 + (current_song_pos * 0.19);
+                if (activeIdx >= 0 && current_lyrics[activeIdx]) {
+                    current_lyrics[activeIdx].disassembledForBreak = true;
+                }
+            }
+
+            if (activeIdx !== camRig.lastLineIdx || (wasInInstrumental && !inInstrumental)) {
+                camRig.lastLineIdx = activeIdx;
+                camRig.transitionBlend = (wasInInstrumental && !inInstrumental) ? 0.65 : 0.0;
+            }
+            wasInInstrumental = inInstrumental;
+
+            const hasActiveLyric = total > 0 && activeIdx >= 0 && current_lyrics[activeIdx];
+            const activeLine = hasActiveLyric ? current_lyrics[activeIdx] : null;
+            const currentSpd = activeLine ? activeLine.mood.speedFactor : 0;
+
+            const transitionSpeed = inInstrumental ? 1.15 : THREE.MathUtils.lerp(2.1, 4.4, currentSpd);
+            camRig.transitionBlend = Math.min(1.0, camRig.transitionBlend + dt * transitionSpeed);
+            const smoothT = camRig.transitionBlend * camRig.transitionBlend * (3 - 2 * camRig.transitionBlend);
+
+            const upcomingLine = total > 0
+                ? (activeIdx < 0 ? current_lyrics[0] : current_lyrics[activeIdx + 1])
+                : null;
+
+            let returnToLineProgress = 0;
+
+            if (inInstrumental && upcomingLine) {
+                computeLineCameraPose(upcomingLine, t, scratchLinePos, scratchLineQuat);
+
+                const timeUntilNext = Math.max(0.0, upcomingLine.time - current_song_pos);
+                const approachWindow = 3.6;
+                returnToLineProgress = 1.0 - smoothstep(0.0, approachWindow, timeUntilNext);
+
+                const roamStrength = inst * (1.0 - returnToLineProgress);
+                const dirSign = (Math.sin(instBreakSeed * 2.1) >= 0) ? 1.0 : -1.0;
+
+                const awayX = dirSign * (18.5 + Math.sin(t * 0.42 + instBreakSeed) * 8.5);
+                const awayY = Math.cos(t * 0.34 + instBreakSeed * 0.7) * 11.5 + 2.5;
+                const awayZ = 22.0 + Math.sin(t * 0.28 + instBreakSeed * 1.3) * 8.0;
+
+                scratchOffset.set(awayX * roamStrength, awayY * roamStrength, awayZ * roamStrength);
+                tmpVec.copy(scratchLinePos).add(scratchOffset);
+
+                camRig.targetPos.lerp(tmpVec, lerpFactor(1.75 + returnToLineProgress * 2.6, dt));
+
+                scratchLookTarget.copy(upcomingLine.anchorPos).add(
+                    scratchOffset.clone().multiplyScalar(0.55)
+                );
+                dummyCamObj.position.copy(camRig.pos);
+                dummyCamObj.lookAt(scratchLookTarget);
+                scratchLookQuat.copy(dummyCamObj.quaternion).slerp(
+                    scratchLineQuat,
+                    smoothstep(0.15, 1.0, returnToLineProgress)
+                );
+
+                camRig.targetQuat.slerp(scratchLookQuat, lerpFactor(1.85 + returnToLineProgress * 2.8, dt));
+                camRig.targetFov = THREE.MathUtils.lerp(
+                    65.5,
+                    upcomingLine.mood.isAllCapsLine ? 67 : 61,
+                    returnToLineProgress
+                );
+            } else if (activeLine) {
+                const nextLine = current_lyrics[activeIdx + 1];
+                computeLineCameraPose(activeLine, t, scratchLinePos, scratchLineQuat);
+
+                if (nextLine) {
+                    const gap = Math.max(0.35, nextLine.time - activeLine.time);
+                    const progress = Math.max(0, Math.min(1, (current_song_pos - activeLine.time) / gap));
+                    const lookStart = THREE.MathUtils.lerp(0.68, 0.52, currentSpd);
+
+                    if (progress > lookStart) {
+                        const lookAheadRaw = (progress - lookStart) / (1.0 - lookStart);
+                        const lookAhead = lookAheadRaw * lookAheadRaw * (3 - 2 * lookAheadRaw);
+
+                        computeLineCameraPose(nextLine, t, scratchNextPos, scratchNextQuat);
+
+                        const blendWeight = THREE.MathUtils.lerp(0.32, 0.46, currentSpd);
+                        scratchLinePos.lerp(scratchNextPos, lookAhead * blendWeight);
+                        scratchLineQuat.slerp(scratchNextQuat, lookAhead * (blendWeight * 0.85));
+                    }
+                }
+
+                const targetAlpha = THREE.MathUtils.lerp(0.24 + smoothT * 0.76, 0.45 + smoothT * 0.55, currentSpd);
+                camRig.targetPos.lerp(scratchLinePos, targetAlpha);
+                camRig.targetQuat.copy(scratchLineQuat);
+
+                const baseFov = activeLine.mood.isAllCapsLine ? 67 : 61;
+                camRig.targetFov = baseFov + currentSpd * 6.5 + camRig.beatPulse * 1.4;
+            } else {
+                const cruiseZ = (total > 0 && activeIdx < 0)
+                    ? 34 - Math.min(24, current_song_pos * 2.2)
+                    : 28 - (current_song_pos * 3.5);
+
+                camRig.targetPos.set(
+                    Math.sin(t * 0.42) * 18,
+                    Math.cos(t * 0.35) * 12,
+                    cruiseZ
+                );
+
+                scratchOrbitEuler.set(
+                    Math.cos(t * 0.32) * 0.16,
+                    Math.sin(t * 0.38) * 0.28,
+                    Math.sin(t * 0.26) * 0.15,
+                    'YXZ'
+                );
+                camRig.targetQuat.setFromEuler(scratchOrbitEuler);
+                camRig.targetFov = 64;
+            }
+
+            const activeSmooth = THREE.MathUtils.lerp(0.42 - smoothT * 0.10, 0.20, currentSpd);
+            const baseSmooth = isPlaying ? (inInstrumental ? 0.52 : activeSmooth) : 0.72;
+            smoothDampVec3(camRig.pos, camRig.targetPos, camRig.vel, baseSmooth, dt);
+
+            const rotRate = isPlaying
+                ? (inInstrumental ? 2.1 : THREE.MathUtils.lerp(2.4 + smoothT * 1.5, 5.2, currentSpd))
+                : 1.4;
+            camRig.quat.slerp(camRig.targetQuat, lerpFactor(rotRate, dt));
+            camRig.fov = smoothDampScalar(camRig.fov, camRig.targetFov, camRig.fovVel, 0.34, dt);
+
+            if (camRig.impulse > 0.001) {
+                camRig.impulse *= Math.exp(-9.5 * dt);
+            }
+            if (camRig.beatPulse > 0.001) {
+                camRig.beatPulse *= Math.exp(-8.0 * dt);
+            }
+
+            camera.position.copy(camRig.pos);
+            if (camRig.impulse > 0.002) {
+                camera.position.x += (Math.random() - 0.5) * camRig.impulse;
+                camera.position.y += (Math.random() - 0.5) * camRig.impulse;
+            }
+            camera.quaternion.copy(camRig.quat);
+
+            if (Math.abs(camera.fov - camRig.fov) > 0.05) {
+                camera.fov = camRig.fov;
+                camera.updateProjectionMatrix();
+            }
+
+            // Update 3D word nodes in visible sliding window
+            const baseIdx = activeIdx < 0 ? 0 : activeIdx;
+            const winStart = Math.max(0, baseIdx - 3);
+            const winEnd = Math.min(total - 1, baseIdx + 6);
+
+            for (let i = 0; i < total; i++) {
+                const line = current_lyrics[i];
+                if (!line.wordNodes) continue;
+
+                const inWindow = i >= winStart && i <= winEnd;
+                const rel = activeIdx < 0 ? (i + 1) : (i - activeIdx);
+                const lineSpd = line.mood.speedFactor;
+
+                // Keep lines disassembled for an instrumental break dispersed & hidden after the break ends
+                if (line.disassembledForBreak && activeIdx > i && !inInstrumental) {
+                    line.disassembledForBreak = false;
+                }
+                const stayDisassembled = Boolean(line.disassembledForBreak);
+
+                for (let wIdx = 0; wIdx < line.wordNodes.length; wIdx++) {
+                    const wn = line.wordNodes[wIdx];
+                    const mesh = wn.mesh;
+
+                    if (!inWindow) {
+                        if (mesh.visible) {
+                            wn.material.opacity += (0 - wn.material.opacity) * lerpFactor(7.0, dt);
+                            wn.shadowMat.opacity = wn.material.opacity * 0.72;
+                            if (wn.material.opacity < 0.012) {
+                                mesh.visible = false;
+                            }
+                        }
+                        continue;
+                    }
+
+                    mesh.visible = true;
+
+                    const isNextLineApproaching = inInstrumental && (rel === 1 || (activeIdx < 0 && i === 0));
+                    const isPreBreakLine = inInstrumental && activeIdx >= 0 && rel <= 0;
+                    const preAssemble = isNextLineApproaching && returnToLineProgress > 0.25;
+                    const assembleHorizon = lineSpd > 0.35 ? 3 : 2;
+                    const wantAssembled = (!isPreBreakLine && !stayDisassembled && (rel <= assembleHorizon || preAssemble)) ? 1.0 : 0.0;
+                    const staggerSpeed = THREE.MathUtils.lerp(3.6, 7.2, lineSpd) + (wIdx % 4) * 0.45;
+                    wn.assembly += (wantAssembled - wn.assembly) * lerpFactor(staggerSpeed, dt);
+
+                    evalBezierQuad(wn.spawnPos, wn.arcMidPos, wn.targetPos, wn.assembly, tmpVec);
+
+                    const floatAmp = THREE.MathUtils.lerp(1.0, 0.3, lineSpd);
+                    const wave = t * 1.5 + i * 1.4 + wIdx * 0.55;
+                    tmpVec.x += Math.sin(wave) * 0.26 * floatAmp;
+                    tmpVec.y += Math.cos(wave * 0.9) * 0.20 * floatAmp;
+
+                    wn.popBoost *= Math.exp(-8.5 * dt);
+                    if (wn.popBoost > 0.005) {
+                        scratchOffset.set(0, 0.22 * wn.popBoost, 1.35 * wn.popBoost).applyQuaternion(wn.targetQuat);
+                        tmpVec.add(scratchOffset);
+                    }
+
+                    let targetOpacity = 0;
+                    let targetScale = 1.0;
+
+                    if (isPreBreakLine || stayDisassembled) {
+                        // Stay dispersed and hidden so the pre-break line never blocks the camera
+                        tmpArcVec.copy(wn.scatterDir).multiplyScalar(1.6);
+                        tmpVec.add(tmpArcVec);
+                        targetOpacity = 0;
+                        targetScale = 0.92;
+                    } else if (rel === 0) {
+                        targetOpacity = (line.mood.isPureAside ? 0.92 : 1.0) * (1 - inst);
+                        targetScale = (line.mood.isAllCapsLine ? 1.07 : 1.02) + wn.popBoost * 0.14;
+                    } else if (rel > 0) {
+                        const approachLift = isNextLineApproaching ? (1.0 + returnToLineProgress * 0.45) : 1.0;
+                        const instFactor = isNextLineApproaching
+                            ? (0.25 + returnToLineProgress * 0.75)
+                            : (1 - inst * 0.45);
+                        targetOpacity = Math.min(0.95, Math.max(0.06, 0.65 * Math.pow(0.6, rel - 1)) * wn.assembly * approachLift * instFactor);
+                        targetScale = Math.max(0.68, 1.0 - rel * 0.06);
+                    } else {
+                        const pastAge = Math.abs(rel);
+                        tmpArcVec.copy(wn.scatterDir).multiplyScalar(Math.min(2.2, pastAge * 0.65));
+                        tmpVec.add(tmpArcVec);
+                        targetOpacity = Math.max(0, 0.34 * Math.pow(0.32, pastAge - 1)) * (1 - inst);
+                        targetScale = 1.05 + pastAge * 0.06;
+                    }
+
+                    mesh.position.copy(tmpVec);
+
+                    tmpQuat.slerpQuaternions(wn.spawnQuat, wn.targetQuat, wn.assembly);
+                    mesh.quaternion.copy(tmpQuat);
+
+                    const fadeRate = (isPreBreakLine || stayDisassembled) ? 9.5 : 6.2;
+                    wn.material.opacity += (targetOpacity - wn.material.opacity) * lerpFactor(fadeRate, dt);
+                    wn.shadowMat.opacity = wn.material.opacity * 0.75;
+
+                    const curScale = mesh.scale.x + (targetScale - mesh.scale.x) * lerpFactor(7.0, dt);
+                    mesh.scale.set(curScale, curScale, 1);
+                }
+            }
+
+            // Infinite floor/ceiling grids
+            const gridCell = 10;
+            floorGrid.position.x = Math.floor(camera.position.x / gridCell) * gridCell;
+            floorGrid.position.z = Math.floor(camera.position.z / gridCell) * gridCell;
+            ceilingGrid.position.x = floorGrid.position.x;
+            ceilingGrid.position.z = floorGrid.position.z;
+
+            // Recycle kinetic tunnel rings around camera Z
+            const totalTunnelSpan = TUNNEL_RING_COUNT * TUNNEL_SPACING;
+            tunnelRings.forEach((ring, idx) => {
+                ring.position.x = camera.position.x * 0.75;
+                ring.position.y = camera.position.y * 0.75;
+                if (ring.position.z > camera.position.z + 24) {
+                    ring.position.z -= totalTunnelSpan;
+                } else if (ring.position.z < camera.position.z - (totalTunnelSpan - 24)) {
+                    ring.position.z += totalTunnelSpan;
+                }
+                const dist = Math.abs(camera.position.z - ring.position.z);
+                const distFade = Math.max(0, 1 - dist / (totalTunnelSpan * 0.85));
+                ring.material.opacity = (0.045 + camRig.beatPulse * 0.065 + currentSpd * 0.03) * distFade;
+                const rScale = 1.0 + camRig.beatPulse * 0.045 * (idx % 2 === 0 ? 1 : -1);
+                ring.scale.setScalar(rScale);
+            });
+
+            // Floating wireframe shards
+            floatingShards.forEach((s) => {
+                s.mesh.rotation.x += s.rotSpeedX * dt * (isPlaying ? 1 + currentSpd * 0.8 : 0.25);
+                s.mesh.rotation.y += s.rotSpeedY * dt * (isPlaying ? 1 + currentSpd * 0.8 : 0.25);
+                if (s.mesh.position.z > camera.position.z + 30) {
+                    s.mesh.position.z -= 576;
+                } else if (s.mesh.position.z < camera.position.z - 546) {
+                    s.mesh.position.z += 576;
+                }
+            });
+
+            particleSystem.position.x = camera.position.x * 0.85;
+            particleSystem.position.y = camera.position.y * 0.85;
+            particleSystem.position.z = camera.position.z * 0.92;
+            particleSystem.rotation.z += (0.025 + currentSpd * 0.04) * dt;
+
+            // Frequency gyroscope core
+            const showGyro = (inst > 0.05) || isFallbackActive;
+            gyroGroup.visible = showGyro;
+            if (showGyro) {
+                scratchOffset.set(0, 0, -24).applyQuaternion(camera.quaternion);
+                gyroGroup.position.copy(camera.position).add(scratchOffset);
+                gyroGroup.quaternion.copy(camera.quaternion);
+
+                const gyroAlpha = isFallbackActive ? 0.65 : inst * 0.75;
+                gyroRings.forEach((ring, rIdx) => {
+                    ring.material.opacity = gyroAlpha * (0.7 - rIdx * 0.15);
+                    ring.rotation.x += (0.5 + rIdx * 0.25) * dt * (isPlaying ? 1 : 0.2);
+                    ring.rotation.y += (0.4 - rIdx * 0.2) * dt * (isPlaying ? 1 : 0.2);
+                    const pulse = isPlaying ? 1 + Math.sin(now * 0.005 + rIdx) * 0.08 : 0.95;
+                    ring.scale.setScalar(pulse);
+                });
+            }
+        }
+
+        // =====================================================================
+        // 8. PLAYER POLLING & DRIFT SMOOTHING
+        // =====================================================================
+        function pollPlayer() {
+            fetch(API_URL).then(r => r.json()).then(data => {
+                if (!data || data.status === 'stopped') {
+                    document.body.classList.add('is-paused');
+                    current_status = 'stopped';
+                    isPlaying = false;
+                    if (activeLyricsAbortController) {
+                        activeLyricsAbortController.abort();
+                        activeLyricsAbortController = null;
+                    }
+                    if (current_title !== '') {
+                        current_title = '';
+                        current_artist = '';
+                        current_duration = 0;
+                        currentTrackKey = '';
+                        setStatus('Waiting for music...');
+                    }
+                    return;
+                }
+
+                isPlaying = (data.status === 'playing');
+                current_status = data.status;
+                if (isPlaying) {
+                    document.body.classList.remove('is-paused');
+                } else {
+                    document.body.classList.add('is-paused');
+                }
+
+                const title = data.title || 'Unknown Track';
+                const artists = data.artists || ['Unknown Artist'];
+                const artistStr = artists.join(', ');
+                const duration = (data.duration || 0) / 1000;
+                const progress = (data.progress || 0) / 1000;
+                const server_pos = progress + OFFSET;
+
+                const trackKey = `${title}-${artistStr}`;
+                current_duration = duration;
+                if (trackKey !== currentTrackKey) {
+                    currentTrackKey = trackKey;
+                    current_title = title;
+                    current_artist = artistStr;
+                    current_song_pos = server_pos;
+
+                    document.getElementById('track-title').textContent = title;
+                    document.getElementById('track-artist').textContent = artistStr;
+                    document.getElementById('total-time').textContent = formatTime(duration);
+
+                    if (data.cover_url) {
+                        updateVisualTheme(data.cover_url);
+                    }
+
+                    getLyrics(title, artists, duration, trackKey);
+                }
+
+                const drift = server_pos - current_song_pos;
+                playback_rate = Math.abs(drift) > 1.2 ? 1.0 : 1.0 + (drift * 0.2);
+                if (Math.abs(drift) > 2.5) current_song_pos = server_pos;
+
+                document.getElementById('timeline-fill').style.width = `${(progress / (duration || 1)) * 100}%`;
+                document.getElementById('current-time').textContent = formatTime(progress);
+            }).catch(() => {});
+        }
+
+        // =====================================================================
+        // 9. MAIN RENDER LOOP
+        // =====================================================================
+        function renderLoop(now) {
+            const dt = Math.min(0.1, Math.max(0.001, (now - last_tick_time) / 1000));
+            last_tick_time = now;
+
+            if (current_status === 'playing') {
+                current_song_pos += (dt * playback_rate);
+            }
+
+            const targetInst = computeInstrumentalTarget(current_line_index);
+            const instEasingRate = targetInst > instrumentalBlend ? 1.4 : 2.8;
+            instrumentalBlend += (targetInst - instrumentalBlend) * lerpFactor(instEasingRate, dt);
+            if (instrumentalBlend < 0.002) instrumentalBlend = 0;
+
+            updateInstrumentalHUD(now);
+
+            if (isFallbackActive && fallbackExcerptLines.length > 1 && isPlaying) {
+                const excerptEl = document.getElementById('showcase-excerpt');
+                const idx = Math.floor(Math.max(0, current_song_pos) / 6.5) % fallbackExcerptLines.length;
+                if (excerptEl && idx !== lastFallbackExcerptIdx) {
+                    lastFallbackExcerptIdx = idx;
+                    excerptEl.style.opacity = '0';
+                    excerptEl.style.transform = 'translate3d(0, 6px, 0)';
+                    setTimeout(() => {
+                        if (isFallbackActive && excerptEl) {
+                            excerptEl.textContent = fallbackExcerptLines[idx];
+                            excerptEl.style.opacity = '1';
+                            excerptEl.style.transform = 'translate3d(0, 0, 0)';
+                        }
+                    }, 320);
+                }
+            }
+
+            if (current_status === 'playing' && current_lyrics.length > 0) {
+                let targetIndex = -1;
+                for (let i = 0; i < current_lyrics.length; i++) {
+                    if (current_song_pos >= current_lyrics[i].time) {
+                        targetIndex = i;
+                    } else {
+                        break;
+                    }
+                }
+
+                if (targetIndex !== -1) {
+                    if (targetIndex !== current_line_index) {
+                        const prevLineObj = current_lyrics[current_line_index];
+                        if (prevLineObj && prevLineObj.wordNodes) {
+                            prevLineObj.wordNodes.forEach(wn => paintWordTexture(wn, 'resting'));
+                            prevLineObj.lastActiveWord = -2;
+                            prevLineObj.lastSungCutoff = -2;
+                            prevLineObj.lastFinished = null;
+                        }
+
+                        const activeLineObj = current_lyrics[targetIndex];
+                        if (activeLineObj && activeLineObj.wordNodes) {
+                            activeLineObj.wordNodes.forEach(wn => paintWordTexture(wn, 'active-line'));
+                            if (activeLineObj.mood.isAllCapsLine) {
+                                camRig.impulse = 0.65;
+                            }
+                        }
+
+                        current_line_index = targetIndex;
+                    }
+
+                    const lineData = current_lyrics[targetIndex];
+                    const nextLine = current_lyrics[targetIndex + 1];
+                    const lineStart = lineData.time;
+                    const lineEnd = nextLine ? nextLine.time : lineStart + 6.8;
+
+                    const rawLineDuration = Math.max(0.25, lineEnd - lineStart);
+                    const timeInLine = Math.max(0, current_song_pos - lineStart);
+                    const activeSingingDuration = estimateNaturalVocalDuration(lineData, rawLineDuration);
+
+                    const totalChars = lineData.words.reduce((acc, w) => acc + w.text.length, 0);
+                    const isHighDensity = (totalChars / activeSingingDuration) > 12;
+
+                    let totalWeight = 0;
+                    const weights = lineData.words.map(w => {
+                        let weight = Math.max(2, w.text.length);
+                        if (/([A-Za-z])\1{2,}/.test(w.text)) weight += 3;
+                        if (w.text.match(/[.,!?]$/) && !isHighDensity) weight += 3;
+                        totalWeight += weight;
+                        return weight;
+                    });
+
+                    let activeWordIdx = -1;
+                    const finishedLine = timeInLine > activeSingingDuration;
+
+                    if (!finishedLine) {
+                        let cumulativeTime = 0;
+                        for (let j = 0; j < lineData.words.length; j++) {
+                            const wordDuration = (weights[j] / totalWeight) * activeSingingDuration;
+                            if (timeInLine >= cumulativeTime && timeInLine < cumulativeTime + wordDuration) {
+                                activeWordIdx = j;
+                                break;
+                            }
+                            cumulativeTime += wordDuration;
+                        }
+                        if (activeWordIdx === -1 && lineData.words.length > 0) {
+                            activeWordIdx = lineData.words.length - 1;
+                        }
+                    }
+
+                    const sungCutoff = finishedLine ? lineData.words.length : activeWordIdx;
+                    if (
+                        activeWordIdx !== lineData.lastActiveWord ||
+                        sungCutoff !== lineData.lastSungCutoff ||
+                        finishedLine !== lineData.lastFinished
+                    ) {
+                        lineData.lastActiveWord = activeWordIdx;
+                        lineData.lastSungCutoff = sungCutoff;
+                        lineData.lastFinished = finishedLine;
+
+                        const nodes = lineData.wordNodes;
+                        for (let i = 0; i < nodes.length; i++) {
+                            const isPeakWord = !finishedLine && i === activeWordIdx;
+                            const isSungTrail = finishedLine || (activeWordIdx !== -1 && i < activeWordIdx);
+
+                            const desiredPaint = isPeakWord ? 'peak' : (isSungTrail ? 'sung' : 'active-line');
+                            if (nodes[i].paintState !== desiredPaint) {
+                                paintWordTexture(nodes[i], desiredPaint);
+                            }
+                            if (isPeakWord) {
+                                nodes[i].popBoost = 1.0;
+                                camRig.beatPulse = Math.min(1.0, camRig.beatPulse + 0.35);
+                            }
+                        }
+                    }
+                }
+            }
+
+            update3DWorld(current_line_index, now, dt);
+            renderer.render(scene, camera);
+            requestAnimationFrame(renderLoop);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.addEventListener('load', () => {
+            setInterval(pollPlayer, 1000);
+            pollPlayer();
+            requestAnimationFrame(renderLoop);
+        });
+    </script>
+</body>
+</html>
