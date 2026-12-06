@@ -40,6 +40,9 @@ Spatial, depth-driven overlays built around a 3D perspective stage, camera movem
 
 *   **Prism:** A 3D kinetic lyric visualizer set on an architectural perspective grid with a subtle camera rig, cover-art-derived accent colors, and a floating glass now-playing pill. Features mood-aware word styling, automatic instrumental break detection, and a 3D track showcase fallback when synced lyrics aren't available.
     *   **OBS Source:** `https://pulse.jakpat.dev/overlays/3d-visualizers/prism.html`
+*   **Aether:** A full WebGL 3D lyric stage where individual words assemble along curved paths, scatter during instrumental breaks, and fly through tunnel rings, floor/ceiling grids, floating shards, and a 3D gyroscope
+. (Unlike Prism's CSS perspective stage, Aether renders true 3D word meshes and camera flight via Three.js).
+    *   **OBS Source:** `https://pulse.jakpat.dev/overlays/3d-visualizers/aether.html`
 
 ### 🎤 Lyric Overlays
 High-performance, synchronized lyric engines featuring our **Hybrid Search Strategy** (High-Precision + Fuzzy Fallback) via the [LRCLib API](https://lrclib.net/).
