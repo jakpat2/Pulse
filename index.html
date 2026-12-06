@@ -293,6 +293,105 @@
             .wrapper { width: 95%; padding: 40px 0; }
             #readme-container { padding: 20px; }
         }
+
+        /* "What's New" Highlight Banner */
+.whats-new-banner {
+    position: relative;
+    background: radial-gradient(circle at top right, rgba(120, 119, 198, 0.2), transparent 55%),
+                linear-gradient(135deg, #141418 0%, #0d0d10 100%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 26px 30px;
+    margin-bottom: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.whats-new-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.whats-new-pill {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #050505;
+    background: #ffffff;
+    padding: 4px 10px;
+    border-radius: 999px;
+}
+
+.whats-new-category {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-dim);
+}
+
+.whats-new-content h3 {
+    margin: 0 0 6px 0;
+    font-size: 1.4rem;
+    font-weight: 800;
+    letter-spacing: -0.4px;
+}
+
+.whats-new-content p {
+    margin: 0;
+    color: var(--text-dim);
+    font-size: 0.95rem;
+    max-width: 620px;
+}
+
+.whats-new-actions {
+    display: flex;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.whats-new-actions .btn {
+    min-width: 95px;
+    padding: 11px 22px;
+    flex: initial;
+}
+
+@media (max-width: 760px) {
+    .whats-new-banner {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 22px 20px;
+    }
+
+    .whats-new-actions {
+        width: 100%;
+    }
+
+    .whats-new-actions .btn {
+        flex: 1;
+    }
+}
+
+/* Automatic "NEW" Badge on Cards & Category Headings */
+.new-tag {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: #ffffff;
+    color: #050505;
+    padding: 3px 8px;
+    border-radius: 999px;
+    vertical-align: middle;
+}
+
+.layout-card.is-new {
+    border-color: rgba(255, 255, 255, 0.25);
+}
     </style>
 </head>
 <body>
@@ -310,7 +409,9 @@
         <h1>🎵 Pulse</h1>
         <p class="subtitle">The premium all-in-one suite for synchronized lyrics, visualizers, and stream widgets.</p>
     </header>
-    
+
+    <!-- What's New Banner (populated via WHATS_NEW config) -->
+<div id="whatsNewBanner" class="whats-new-banner" style="display: none;"></div>
 
     <!-- Low-Profile Feedback & Support Section -->
     <div class="feedback-compact-card">
@@ -411,29 +512,30 @@
 <div id="toast">URL COPIED!</div>
 
 <script>
-        // Check if the URL has ?mode=pulse (injected by the Electron app)
-    window.addEventListener('DOMContentLoaded', () => {
-        const urlParams = new URLSearchParams(window.location.search);
-        const mode = urlParams.get('mode');
+    // Check if the URL has ?mode=pulse (injected by the Electron app)
+window.addEventListener('DOMContentLoaded', () => {
+    renderWhatsNew();
 
-        // If 'mode' is NOT 'pulse', show the prominent desktop app download banner
-        if (mode !== 'pulse') {
-            const banner = document.createElement('div');
-            banner.className = 'download-banner';
-            banner.innerHTML = `
-                <div class="download-banner-content">
-                    <h3>🎵 Bring Your Music to Life with Pulse</h3>
-                    <p>Download the Pulse app for stunning visualizers and synchronized lyrics while you game or relax. For more info scroll down to the Documentation (GitHub readme).</p>
-                    <div class="download-banner-actions">
-                        <a href="https://github.com/jakpat2/Pulse/releases/latest" target="_blank" class="btn-main">Download Pulse App</a>
-                    </div>
+    const urlParams = new URLSearchParams(window.location.search);
+    const mode = urlParams.get('mode');
+
+    // If 'mode' is NOT 'pulse', show the prominent desktop app download banner
+    if (mode !== 'pulse') {
+        const banner = document.createElement('div');
+        banner.className = 'download-banner';
+        banner.innerHTML = `
+            <div class="download-banner-content">
+                <h3>🎵 Bring Your Music to Life with Pulse</h3>
+                <p>Download the Pulse app for stunning visualizers and synchronized lyrics while you game or relax. For more info scroll down to the Documentation (GitHub readme).</p>
+                <div class="download-banner-actions">
+                    <a href="https://github.com/jakpat2/Pulse/releases/latest" target="_blank" class="btn-main">Download Pulse App</a>
                 </div>
-            `;
-            // Insert the banner at the very top of the body
-            document.body.insertBefore(banner, document.body.firstChild);
-        }
-    });
-
+            </div>
+        `;
+        // Insert the banner at the very top of the body
+        document.body.insertBefore(banner, document.body.firstChild);
+    }
+});
     const GITHUB_USER = "jakpat2";
     const REPO_NAME = "Pulse";
 
@@ -501,6 +603,63 @@ async function submitFeedback(event) {
         showToast("NETWORK ERROR. TRY AGAIN!");
         submitBtn.disabled = false;
         submitBtn.innerText = "Send Feedback";
+    }
+}
+
+function showToast(message) {
+    const toast = document.getElementById('toast');
+    toast.innerText = message;
+    toast.style.display = 'block';
+    setTimeout(() => { toast.style.display = 'none'; }, 2000);
+}
+
+// What's New Banner config
+const WHATS_NEW = {
+    enabled: true,
+    badge: "New",
+    category: "🧊 3D Visualizers",
+    title: "Prism",
+    description: "3D kinetic lyric stage with perspective depth, dynamic cover-art accents, mood-aware word styling, and instrumental break detection.",
+    path: "overlays/3d-visualizers/prism.html",
+    primaryButtonText: "Open"
+};
+
+function renderWhatsNew() {
+    if (!WHATS_NEW.enabled) return;
+
+    // 1. Render the top spotlight banner
+    const banner = document.getElementById('whatsNewBanner');
+    if (banner) {
+        banner.innerHTML = `
+            <div class="whats-new-content">
+                <div class="whats-new-meta">
+                    <span class="whats-new-pill">${WHATS_NEW.badge}</span>
+                    <span class="whats-new-category">${WHATS_NEW.category}</span>
+                </div>
+                <h3>${WHATS_NEW.title}</h3>
+                <p>${WHATS_NEW.description}</p>
+            </div>
+            <div class="whats-new-actions">
+                <a href="${WHATS_NEW.path}" class="btn btn-main">${WHATS_NEW.primaryButtonText}</a>
+                <button type="button" onclick="copyURL('${WHATS_NEW.path}')" class="btn btn-outline">Copy Link</button>
+            </div>
+        `;
+        banner.style.display = 'flex';
+    }
+
+    // 2. Automatically badge the matching card in the grid below
+    const matchingLink = document.querySelector(`.layout-card a[href="${WHATS_NEW.path}"]`);
+    if (matchingLink) {
+        const card = matchingLink.closest('.layout-card');
+        card.classList.add('is-new');
+
+        const titleEl = card.querySelector('.layout-title');
+        if (titleEl && !titleEl.querySelector('.new-tag')) {
+            const tag = document.createElement('span');
+            tag.className = 'new-tag';
+            tag.textContent = WHATS_NEW.badge;
+            titleEl.appendChild(tag);
+        }
     }
 }
 </script>
