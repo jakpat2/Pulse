@@ -44,6 +44,12 @@ Spatial, depth-driven overlays built around a 3D perspective stage, camera movem
 *   **Prism:** A 3D kinetic lyric visualizer set on an architectural perspective grid with a subtle camera rig, cover-art-derived accent colors, and a floating glass now-playing pill. Features mood-aware word styling, automatic instrumental break detection, and a 3D track showcase fallback when synced lyrics aren't available.
     *   **OBS Source:** `https://pulse.jakpat.dev/overlays/3d-visualizers/prism.html`
 
+### 🎬 Video Visualizers
+Companion video stages that pair your active Pulse session with music videos, synced lyrics, and ambient visualizer framing.
+
+*   **Cinema:** A music-video visualizer stage that automatically matches and syncs YouTube videos (via Invidious search with Topic-channel filtering and caching), layers word-by-word synced lyrics from LRCLib, and frames the stage with cover-art-derived accent colors, left/right/bottom synth visualizer bars, cover-art fallback, and an end-screen curtain. *(Uses an embedded YouTube player, so visualizer bars run on a synth beat/phrase clock rather than live audio FFT, and includes optional SponsorBlock offset/skip flags).*
+    *   **OBS Source:** `https://pulse.jakpat.dev/overlays/video-visualizers/cinema.html`
+
 ### 🎤 Lyric Overlays
 High-performance, synchronized lyric engines featuring our **Hybrid Search Strategy** (High-Precision + Fuzzy Fallback) via the [LRCLib API](https://lrclib.net/).
 
