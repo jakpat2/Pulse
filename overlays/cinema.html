@@ -1,0 +1,2490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CINEMA // Music Video Visualizer</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+
+        :root {
+            --accent-1: #ff4d8d;
+            --accent-2: #38bdf8;
+            --surface-border: rgba(255, 255, 255, 0.14);
+            --ink-primary: #f8fafc;
+            --ink-muted: rgba(248, 250, 252, 0.62);
+            --video-opacity: 0;
+            --curtain-opacity: 0;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #05060a;
+            color: var(--ink-primary);
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            user-select: none;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 18px 14px;
+            gap: 8px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+
+        /* 1. Ambient Cover-Art Wash */
+        .atmosphere-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            overflow: hidden;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 20% 22%, color-mix(in srgb, var(--accent-1) 24%, transparent) 0%, transparent 55%),
+                radial-gradient(circle at 80% 76%, color-mix(in srgb, var(--accent-2) 22%, transparent) 0%, transparent 58%),
+                linear-gradient(165deg, #05060b 0%, #090b13 52%, #040508 100%);
+            transition: background 1.2s ease;
+        }
+
+        #artwork-wash {
+            position: absolute;
+            inset: -24%;
+            background-size: cover;
+            background-position: center;
+            filter: blur(120px) saturate(1.5) brightness(0.32);
+            opacity: 0.92;
+            transition: background-image 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* 2. Stage & Side Visualizers */
+        .stage-row {
+            position: relative;
+            z-index: 10;
+            width: min(98.5vw, 1780px);
+            flex: 1 1 auto;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: minmax(44px, 76px) minmax(0, 1fr) minmax(44px, 76px);
+            align-items: center;
+            gap: 12px;
+        }
+
+        .side-viz {
+            width: 100%;
+            height: min(86%, 620px);
+            border-radius: 18px;
+            background: rgba(8, 11, 20, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        #video-stage {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-height: 72vh;
+            margin: 0 auto;
+            z-index: 2;
+            border-radius: 20px;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent-1) 18%, transparent) 0%, transparent 55%),
+                radial-gradient(circle at 72% 78%, color-mix(in srgb, var(--accent-2) 16%, transparent) 0%, transparent 58%),
+                rgba(10, 13, 22, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow:
+                0 28px 80px rgba(0, 0, 0, 0.78),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            transition: transform 0.35s ease, box-shadow 0.45s ease;
+            pointer-events: none;
+        }
+
+        .video-placeholder {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            color: rgba(248, 250, 252, 0.58);
+            font-size: 0.92rem;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            background: rgba(6, 8, 15, 0.35);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            transition: opacity 0.35s ease;
+        }
+
+        .video-placeholder.is-hidden {
+            opacity: 0;
+        }
+
+        .video-placeholder .loader-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+            box-shadow: 0 0 18px color-mix(in srgb, var(--accent-1) 80%, transparent);
+            animation: pulseDot 1.4s ease-in-out infinite;
+        }
+
+        .video-fallback-note {
+            font-size: 0.75rem;
+            letter-spacing: 0.02em;
+            text-transform: none;
+            color: var(--ink-muted);
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { transform: scale(0.85); opacity: 0.55; }
+            50% { transform: scale(1.25); opacity: 1; }
+        }
+
+        #video-cover-fallback {
+            position: absolute;
+            inset: 0;
+            z-index: 6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        #video-cover-fallback.is-visible {
+            opacity: 1;
+        }
+
+        #video-cover-fallback .cover-bg {
+            position: absolute;
+            inset: -18%;
+            background-size: cover;
+            background-position: center;
+            filter: blur(42px) saturate(1.35) brightness(0.42);
+            transform: scale(1.08);
+        }
+
+        #video-cover-fallback .cover-art {
+            position: relative;
+            z-index: 1;
+            height: min(74%, 440px);
+            aspect-ratio: 1 / 1;
+            border-radius: 18px;
+            background-size: cover;
+            background-position: center;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+        }
+
+        #mv-video,
+        #yt-player-wrap {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            width: 100%;
+            height: 100%;
+            opacity: var(--video-opacity);
+            filter: saturate(1.08) contrast(1.04) brightness(0.95);
+            transition: opacity 0.45s ease;
+            display: none;
+            overflow: hidden;
+        }
+
+        #mv-video {
+            object-fit: cover;
+        }
+
+        body.lyrics-off #mv-video,
+        body.lyrics-off #yt-player-wrap {
+            filter: saturate(1.1) contrast(1.05) brightness(0.92);
+        }
+
+        body.is-paused #mv-video,
+        body.is-paused #yt-player-wrap {
+            filter: saturate(0.65) brightness(0.42);
+        }
+
+        #yt-player-wrap iframe {
+            width: 100%;
+            height: 100%;
+            border: 0;
+            pointer-events: none;
+        }
+        #video-cover-fallback .cover-bg {
+            width: 100%;
+            height: 100%;
+        }
+
+        #yt-player-wrap .ytp-caption-window-container,
+        #yt-player-wrap .caption-window,
+        #yt-player-wrap .ytp-subtitles-player-content,
+        #yt-player-wrap .ytp-chrome-top,
+        #yt-player-wrap .ytp-chrome-bottom,
+        #yt-player-wrap .ytp-gradient-top,
+        #yt-player-wrap .ytp-gradient-bottom,
+        #yt-player-wrap .ytp-pause-overlay,
+        #yt-player-wrap .ytp-watermark,
+        #yt-player-wrap .ytp-show-cards-title {
+            display: none !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        #endscreen-curtain {
+            position: absolute;
+            inset: 0;
+            z-index: 5;
+            pointer-events: none;
+            opacity: var(--curtain-opacity);
+            background: radial-gradient(circle at 50% 50%, rgba(7, 9, 16, 0.72) 0%, rgba(4, 5, 10, 0.96) 100%);
+            backdrop-filter: blur(32px) saturate(1.2);
+            -webkit-backdrop-filter: blur(32px) saturate(1.2);
+            transition: opacity 0.45s ease;
+        }
+
+        #audio-visualizer {
+            position: relative;
+            width: min(96vw, 1320px);
+            height: 64px;
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0.85;
+            border-radius: 14px;
+        }
+
+        body.is-paused #audio-visualizer {
+            opacity: 0.28;
+        }
+
+        /* 3. Lyrics */
+        #lyric-stage {
+            position: relative;
+            width: min(94vw, 1180px);
+            min-height: 98px;
+            flex: 0 0 auto;
+            padding: 4px 0 6px;
+            z-index: 18;
+            text-align: center;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: opacity 0.35s ease;
+        }
+
+        body.lyrics-off #lyric-stage {
+            opacity: 0;
+        }
+
+        #lyric-line {
+            margin: 0;
+            padding: 8px 22px;
+            border-radius: 16px;
+            background: rgba(5, 7, 12, 0.44);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            font-size: clamp(1rem, 1.85vw, 1.65rem);
+            font-weight: 800;
+            line-height: 1.32;
+            letter-spacing: -0.02em;
+            text-wrap: balance;
+            max-width: 100%;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+            transition: opacity 0.25s ease, font-size 0.25s ease;
+        }
+
+        #lyric-line:empty {
+            opacity: 0;
+            padding: 0;
+            background: transparent;
+            backdrop-filter: none;
+            box-shadow: none;
+        }
+
+        .word {
+            display: inline-block;
+            margin-right: 0.24em;
+            color: rgba(248, 250, 252, 0.38);
+            transform: translateY(0) scale(1);
+            transition:
+                color 0.2s ease,
+                transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+                text-shadow 0.2s ease;
+        }
+
+        .word:last-child { margin-right: 0; }
+        .word.is-sung { color: rgba(248, 250, 252, 0.9); }
+
+        .word.is-active {
+            color: #ffffff;
+            transform: translateY(-2px) scale(1.04);
+            text-shadow:
+                0 0 22px color-mix(in srgb, var(--accent-1) 82%, transparent),
+                0 0 38px color-mix(in srgb, var(--accent-2) 52%, transparent),
+                0 4px 16px rgba(0, 0, 0, 0.95);
+        }
+
+        #lyric-next {
+            margin: 0;
+            font-size: clamp(0.86rem, 1.4vw, 1.04rem);
+            font-weight: 500;
+            color: rgba(248, 250, 252, 0.45);
+            text-shadow: 0 3px 12px rgba(0, 0, 0, 0.95);
+            min-height: 1.2em;
+            max-width: 82%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #status-text {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 12;
+            font-size: clamp(1.1rem, 2.2vw, 1.45rem);
+            font-weight: 600;
+            color: rgba(248, 250, 252, 0.62);
+            pointer-events: none;
+            transition: opacity 0.45s ease;
+        }
+
+        #status-text.is-hidden {
+            opacity: 0;
+        }
+
+        /* 4. Floating Now-Playing Pill */
+        .floating-dock {
+            position: relative;
+            width: min(92vw, 720px);
+            z-index: 40;
+            pointer-events: none;
+        }
+
+        .glass-pill {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 11px 18px 11px 12px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, rgba(18, 22, 34, 0.74) 0%, rgba(10, 12, 20, 0.66) 100%);
+            border: 1px solid var(--surface-border);
+            backdrop-filter: blur(28px) saturate(1.4);
+            -webkit-backdrop-filter: blur(28px) saturate(1.4);
+            box-shadow:
+                0 24px 60px rgba(0, 0, 0, 0.78),
+                0 0 0 1px color-mix(in srgb, var(--accent-1) 18%, transparent),
+                inset 0 1px 0 rgba(255, 255, 255, 0.16);
+            overflow: hidden;
+        }
+
+        #cover-thumb {
+            position: relative;
+            width: 56px;
+            height: 56px;
+            border-radius: 999px;
+            flex-shrink: 0;
+            background-color: #121520;
+            background-size: cover;
+            background-position: center;
+            border: 1.5px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+            overflow: hidden;
+        }
+
+        .paused-badge {
+            position: absolute;
+            inset: 0;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(6, 7, 11, 0.62);
+            backdrop-filter: blur(3px);
+            font-size: 0.9rem;
+        }
+
+        body.is-paused .paused-badge {
+            display: flex;
+        }
+
+        .track-meta {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .track-header {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .track-titles {
+            min-width: 0;
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            overflow: hidden;
+        }
+
+        #track-title {
+            font-size: 0.98rem;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: #ffffff;
+        }
+
+        #track-artist {
+            font-size: 0.82rem;
+            font-weight: 500;
+            color: var(--ink-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .track-clock {
+            flex-shrink: 0;
+            font-size: 0.72rem;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            color: var(--ink-muted);
+        }
+
+        .timeline-rail {
+            width: 100%;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            overflow: hidden;
+        }
+
+        #timeline-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--accent-1), var(--accent-2));
+            box-shadow: 0 0 14px color-mix(in srgb, var(--accent-1) 65%, var(--accent-2) 35%);
+            transition: width 0.2s linear;
+        }
+
+        #debug-hud {
+            position: fixed;
+            top: 14px;
+            right: 18px;
+            z-index: 60;
+            display: none;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 260px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(6, 9, 16, 0.84);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(12px);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            line-height: 1.45;
+            color: #e2e8f0;
+        }
+        #debug-hud.is-visible { display: flex; }
+        #debug-hud button {
+            margin-top: 4px;
+            padding: 4px 8px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.08);
+            color: #fff;
+            font: inherit;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="atmosphere-backdrop" aria-hidden="true">
+        <div id="artwork-wash"></div>
+    </div>
+
+    <div class="stage-row">
+        <canvas id="viz-left" class="side-viz" aria-hidden="true"></canvas>
+        <div id="video-stage" aria-hidden="true">
+            <div class="video-placeholder is-hidden" id="video-placeholder">
+                <span class="loader-dot"></span>
+                <span id="video-placeholder-label">Loading Music Video...</span>
+                <span class="video-fallback-note" id="video-fallback-note"></span>
+            </div>
+            <div id="video-cover-fallback" aria-hidden="true">
+                <div class="cover-bg" id="video-cover-bg"></div>
+                <div class="cover-art" id="video-cover-art"></div>
+            </div>
+            <video id="mv-video" muted playsinline autoplay loop controlsList="nodownload nofullscreen noremoteplayback" disablePictureInPicture></video>
+            <div id="yt-player-wrap">
+                <div id="yt-player"></div>
+            </div>
+            <div id="endscreen-curtain" aria-hidden="true"></div>
+        </div>
+        <canvas id="viz-right" class="side-viz" aria-hidden="true"></canvas>
+    </div>
+
+    <div id="status-text">Waiting for music...</div>
+
+    <main id="lyric-stage" aria-live="polite">
+        <p id="lyric-line"></p>
+        <p id="lyric-next"></p>
+    </main>
+
+    <canvas id="audio-visualizer" aria-hidden="true"></canvas>
+
+    <aside class="floating-dock" aria-label="Now Playing">
+        <div class="glass-pill">
+            <div id="cover-thumb">
+                <div class="paused-badge" aria-hidden="true">❚❚</div>
+            </div>
+            <div class="track-meta">
+                <div class="track-header">
+                    <div class="track-titles">
+                        <span id="track-title">No Music Playing</span>
+                        <span id="track-artist">No Music Playing</span>
+                    </div>
+                    <div class="track-clock">
+                        <span id="current-time">0:00</span>
+                        <span>/</span>
+                        <span id="total-time">0:00</span>
+                    </div>
+                </div>
+                <div class="timeline-rail">
+                    <div id="timeline-fill"></div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <aside id="debug-hud" aria-label="Sync HUD"></aside>
+
+    <script>
+        // =====================================================================
+        // 1. CONFIG & URL FLAGS
+        // =====================================================================
+        const API_URL = 'http://localhost:1608/';
+        const LYRICS_HOST = 'https://lrclib.net/api';
+        const AUTO_MV_CACHE_KEY = 'pulse_cinema_hybrid_mv_v10';
+
+        const INVIDIOUS_INSTANCES = [
+            'https://yt.chocolatemoo53.com'
+        ];
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const OFFSET = parseFloat(urlParams.get('offset')) || 1.3;
+        const VIDEO_OFFSET = parseFloat(urlParams.get('voffset')) || 1.0;
+        const FORCED_YT_ID = urlParams.get('yt_id') || '';
+        const SHOW_LYRICS = urlParams.get('lyrics') !== '0';
+        const NO_CACHE = urlParams.get('nocache') === '1' || urlParams.get('bust_cache') === '1';
+        const DEBUG_MV = urlParams.get('debug') === '1';
+
+        const BUFFER_AHEAD_TARGET = Math.max(4, parseFloat(urlParams.get('buffer_ahead')) || 28);
+        const PREBUFFER_MIN = Math.max(2, parseFloat(urlParams.get('prebuffer')) || 18);
+        const BUFFER_WAIT_MS = Math.max(800, parseInt(urlParams.get('buffer_wait') || '8000', 10));
+        const BUFFER_SEEK_COOLDOWN_MS = Math.max(800, parseInt(urlParams.get('seek_cooldown') || '1600', 10));
+        const BUFFER_DRIFT_THRESHOLD = Math.max(0.5, parseFloat(urlParams.get('drift_threshold') || '1.2'));
+        const MV_MISS_TTL_MS = Math.max(60000, parseInt(urlParams.get('miss_ttl_ms') || '1800000', 10));
+        const MV_RETRY_COOLDOWN_MS = Math.max(15000, parseInt(urlParams.get('retry_cooldown_ms') || '120000', 10));
+
+        const SPONSORBLOCK_API = 'https://sponsor.ajay.app/api/skipSegments';
+        const SB_CATEGORIES = ['music_offtopic', 'intro', 'outro', 'preview'];
+        const SB_CACHE_KEY = 'pulse_cinema_sb_v1';
+        const SB_TTL_MS = 24 * 60 * 60 * 1000;
+
+        const MV_CACHE_MAX_ENTRIES = Math.max(20, parseInt(urlParams.get('mv_cache_max') || '250', 10));
+        const SB_CACHE_MAX_ENTRIES = Math.max(20, parseInt(urlParams.get('sb_cache_max') || '250', 10));
+        const END_CURTAIN_LEAD_SEC = Math.max(2, Math.min(30, parseFloat(urlParams.get('end_curtain_sec')) || 8));
+        const SB_OFFSET_ENABLED = urlParams.get('sb_offset') !== '0';
+        const SB_SKIP_ENABLED = urlParams.get('sb_skip') === '1';
+
+        if (!SHOW_LYRICS) document.body.classList.add('lyrics-off');
+
+        // =====================================================================
+        // 2. DOM & STATE
+        // =====================================================================
+        const dom = {
+            artworkWash: document.getElementById('artwork-wash'),
+            coverThumb: document.getElementById('cover-thumb'),
+            videoCoverFallback: document.getElementById('video-cover-fallback'),
+            videoCoverBg: document.getElementById('video-cover-bg'),
+            videoCoverArt: document.getElementById('video-cover-art'),
+            videoPlaceholder: document.getElementById('video-placeholder'),
+            videoPlaceholderLabel: document.getElementById('video-placeholder-label'),
+            videoFallbackNote: document.getElementById('video-fallback-note'),
+            mvVideo: document.getElementById('mv-video'),
+            ytWrap: document.getElementById('yt-player-wrap'),
+            statusText: document.getElementById('status-text'),
+            lyricLine: document.getElementById('lyric-line'),
+            lyricNext: document.getElementById('lyric-next'),
+            trackTitle: document.getElementById('track-title'),
+            trackArtist: document.getElementById('track-artist'),
+            currentTime: document.getElementById('current-time'),
+            totalTime: document.getElementById('total-time'),
+            timelineFill: document.getElementById('timeline-fill'),
+            glassPill: document.querySelector('.glass-pill'),
+            vizBottom: document.getElementById('audio-visualizer'),
+            vizLeft: document.getElementById('viz-left'),
+            vizRight: document.getElementById('viz-right')
+        };
+
+        const deadHosts = new Set();
+        const inflightMvResolves = new Map();
+        const inflightSbFetches = new Map();
+        const recentMvAttempts = new Map();
+
+        let currentTrackKey = '';
+        let trackGeneration = 0;
+        let currentDuration = 0;
+        let currentProgress = 0;
+        let currentSongPos = 0;
+        let currentStatus = 'stopped';
+        let isPlaying = false;
+        let playbackRate = 1.0;
+        let lastTickTime = performance.now();
+        let lastPollAt = 0;
+        let lastServerProgress = 0;
+        let voffsetNudge = 0;
+        let lastSyncDrift = 0;
+
+        let currentLyrics = [];
+        let currentLineIndex = -1;
+        let activeLyricsAbort = null;
+        let activeThemeImage = null;
+        let currentCoverUrl = '';
+        let coverFallbackActive = false;
+
+        let videoMode = 'none'; // 'none' | 'direct' | 'iframe'
+        let activeVideoId = '';
+        let activeVideoDuration = 0;
+        let videoLengthDiff = 0;
+        let videoIsLonger = false;
+        let pendingIframeId = '';
+        let ytReady = false;
+        let ytPlayer = null;
+        let lastSyncCheck = 0;
+        let bufferHoldActive = false;
+        let bufferHoldStartedAt = 0;
+        let lastSeekAt = 0;
+        let lastBufferSeekTarget = -1;
+        let activeMvQueue = [];
+        let activeMvIndex = 0;
+        let triedMvIds = new Set();
+        let topicCheckTimer = null;
+        let topicVerified = false;
+        let topicCheckInProgress = false;
+        let topicFallbackInflight = false;
+
+        let activeSbSegments = [];
+        let sbIntroOffset = 0;
+        let lockedIntroOffset = null;
+        let sbFetchGen = 0;
+        let lastSbSkipAt = 0;
+
+        const colorCanvas = document.createElement('canvas');
+        colorCanvas.width = 24;
+        colorCanvas.height = 24;
+        const colorCtx = colorCanvas.getContext('2d', { willReadFrequently: true });
+
+        function logDebug(stage, payload) {
+            if (DEBUG_MV) console.log(`[CINEMA MV] ${stage}`, payload);
+        }
+
+        function warnDebug(stage, payload) {
+            if (DEBUG_MV) console.warn(`[CINEMA MV FAIL] ${stage}`, payload);
+        }
+
+        function cleanText(val = '') {
+            return String(val).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+        }
+
+        function escapeHtml(str = '') {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function buildRequestUrl(targetUrl) {
+            return targetUrl;
+        }
+
+        function pruneCache(cache, { maxEntries, ttlMs = 0, getStamp = (v) => v?.at || 0 }) {
+            if (!cache || typeof cache !== 'object') return {};
+            const now = Date.now();
+            const entries = [];
+            for (const [k, v] of Object.entries(cache)) {
+                if (!v || typeof v !== 'object') continue;
+                const stamp = Number(v.lastUsed ?? v.at ?? 0) || 0;
+                if (ttlMs > 0 && v.miss && (now - (v.at || stamp)) >= ttlMs) continue;
+                entries.push([k, { ...v, lastUsed: stamp || now }]);
+            }
+            entries.sort((a, b) => (b[1].lastUsed || 0) - (a[1].lastUsed || 0));
+            const trimmed = {};
+            for (const [k, v] of entries.slice(0, maxEntries)) {
+                trimmed[k] = v;
+            }
+            return trimmed;
+        }
+
+        function loadCache() {
+            if (NO_CACHE) return {};
+            try {
+                const raw = JSON.parse(localStorage.getItem(AUTO_MV_CACHE_KEY) || '{}');
+                return pruneCache(raw, { maxEntries: MV_CACHE_MAX_ENTRIES, ttlMs: MV_MISS_TTL_MS });
+            }
+            catch { return {}; }
+        }
+
+        function saveCache(cache) {
+            if (NO_CACHE) return;
+            const pruned = pruneCache(cache, { maxEntries: MV_CACHE_MAX_ENTRIES, ttlMs: MV_MISS_TTL_MS });
+            try {
+                localStorage.setItem(AUTO_MV_CACHE_KEY, JSON.stringify(pruned));
+            } catch {
+                // If storage quota is tight, halve the cap and retry once
+                const smaller = pruneCache(pruned, { maxEntries: Math.max(20, Math.floor(MV_CACHE_MAX_ENTRIES / 2)), ttlMs: MV_MISS_TTL_MS });
+                try { localStorage.setItem(AUTO_MV_CACHE_KEY, JSON.stringify(smaller)); } catch {}
+            }
+        }
+
+        function isTrackCachedMiss(cache, trackKey) {
+            const entry = cache[trackKey];
+            return Boolean(entry && entry.miss && (Date.now() - (entry.at || 0)) < MV_MISS_TTL_MS);
+        }
+
+        // =====================================================================
+        // 3. YOUTUBE IFRAME & VIDEO SYNC
+        // =====================================================================
+        (function loadYouTubeAPI() {
+            const tag = document.createElement('script');
+            tag.src = 'https://www.youtube.com/iframe_api';
+            document.head.appendChild(tag);
+        })();
+
+        const MEME_MISMATCH_REGEX = /\b(gummibar|gummy\s*bear|tcf\s*official|meme|shitpost|ytp|parody|crossover|mashup|reupload|reaction|tribute|nightcore|slowed|sped[- ]?up|rickroll)\b/i;
+        const MAX_VIDEO_SWAPS = 4;
+
+        window.onYouTubeIframeAPIReady = function () {
+            ytPlayer = new YT.Player('yt-player', {
+                height: '100%',
+                width: '100%',
+                playerVars: {
+                    autoplay: 1,
+                    controls: 0,
+                    disablekb: 1,
+                    fs: 0,
+                    iv_load_policy: 3,
+                    modestbranding: 1,
+                    playsinline: 1,
+                    rel: 0,
+                    mute: 1,
+                    cc_load_policy: 0,
+                    cc_lang_pref: ''
+                },
+                events: {
+                    onReady: () => {
+                        ytReady = true;
+                        ytPlayer.mute();
+                        silenceYouTubeCaptions();
+                        if (pendingIframeId) {
+                            playViaIframe(pendingIframeId, getTargetVideoTime());
+                            pendingIframeId = '';
+                        }
+                    },
+                    onStateChange: (e) => {
+                        if (videoMode !== 'iframe') return;
+                        if (e.data === YT.PlayerState.PLAYING) {
+                            try {
+                                const t = getTargetVideoTime();
+                                const cur = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+                                const playNow = performance.now();
+                                const durNow = ytPlayer.getDuration ? ytPlayer.getDuration() : 0;
+                                if (durNow > 0 && durNow !== activeVideoDuration) {
+                                    activeVideoDuration = durNow;
+                                    refreshVideoLengthDelta();
+                                }
+                                const tAfterDur = getTargetVideoTime();
+                                if (Math.abs(tAfterDur - cur) > 0.85) {
+                                    ytPlayer.seekTo(tAfterDur, true);
+                                    lastSeekAt = playNow;
+                                    lastSyncCheck = playNow;
+                                    lastBufferSeekTarget = tAfterDur;
+                                }
+                            } catch {}
+
+                            if (topicVerified) {
+                                verifyCurtainActive = false;
+                                syncCurtainOpacity();
+                                setVideoVisible(true, 'MUSIC VIDEO');
+                                return;
+                            }
+
+                            verifyCurtainActive = true;
+                            syncCurtainOpacity();
+                            setVideoVisible(false, 'VERIFYING');
+                            if (topicCheckInProgress) return;
+                            topicCheckInProgress = true;
+
+                            const checkGen = trackGeneration;
+                            const checkedVideoId = activeVideoId;
+                            const runTopicCheck = (attempt) => {
+                                if (checkGen !== trackGeneration || videoMode !== 'iframe' || activeVideoId !== checkedVideoId) {
+                                    topicCheckInProgress = false;
+                                    return;
+                                }
+                                const verdict = isIframeVideoTopic();
+                                logDebug('resolve:iframe_topic_check', { attempt, videoId: checkedVideoId, verdict });
+                                if (verdict === true) {
+                                    topicCheckInProgress = false;
+                                    topicVerified = false;
+                                    advancePastTopicVideo('getVideoData_topic');
+                                } else if (verdict === null && attempt < 3) {
+                                    topicCheckTimer = setTimeout(() => runTopicCheck(attempt + 1), 550);
+                                } else {
+                                    topicCheckInProgress = false;
+                                    topicVerified = true;
+                                    verifyCurtainActive = false;
+                                    syncCurtainOpacity();
+                                    setVideoVisible(true, 'MUSIC VIDEO');
+                                    if (currentTrackKey && activeVideoId) {
+                                        const cache = loadCache();
+                                        cache[currentTrackKey] = { id: activeVideoId, duration: activeVideoDuration || 0 };
+                                        saveCache(cache);
+                                    }
+                                }
+                            };
+                            topicCheckTimer = setTimeout(() => runTopicCheck(1), 350);
+                        } else if (e.data === YT.PlayerState.ENDED) {
+                            setVideoVisible(false, 'AMBIENT MODE');
+                        }
+                    },
+                    onError: (e) => {
+                        if (videoMode !== 'iframe') return;
+                        const code = e?.data;
+                        // 101/150 = embed restricted/unavailable; 2/5 = bad id/html5 -> try at most 1 backup, then fall back to cover art
+                        if (triedMvIds.size >= 1) {
+                            warnDebug('yt_error:fallback_to_cover', { code, videoId: activeVideoId });
+                            stopAllVideo();
+                            return;
+                        }
+                        advancePastTopicVideo('yt_error');
+                    }
+                }
+            });
+        };
+
+        function isMetadataMismatch(title = '', channel = '', expectedArtists = [], expectedTitle = '') {
+            const t = cleanText(title);
+            const c = cleanText(channel);
+            if (!t && !c) return null;
+            if (isAutoGeneratedTopicItem({ channel: c, title: t })) return true;
+
+            const expectedLower = cleanText(expectedTitle).toLowerCase();
+            if (MEME_MISMATCH_REGEX.test(t) && !MEME_MISMATCH_REGEX.test(expectedLower)) return true;
+            if (MEME_MISMATCH_REGEX.test(c)) return true;
+
+            const artists = (expectedArtists || []).map(a => cleanText(a).replace(/- Topic/gi, '')).filter(Boolean);
+            const channelMatches = artists.some(a => artistSimilarity(c, a) >= 0.66);
+            const titleTokens = tokenizeMeta(expectedTitle);
+            const tLower = t.toLowerCase();
+            const matchedTokens = titleTokens.filter(tok => tLower.includes(tok)).length;
+            const tokenRatio = titleTokens.length > 0 ? matchedTokens / titleTokens.length : 1;
+
+            const cleanExpected = cleanText(expectedTitle).replace(/\(feat.*?\)|\[.*?\]|\(Official.*?\)/gi, '').split('-')[0].trim().toLowerCase();
+            const exactTitlePresent = Boolean(cleanExpected && tLower.includes(cleanExpected));
+
+            if (titleTokens.length >= 2) {
+                if (!exactTitlePresent && tokenRatio < 0.65) return true;
+            } else if (titleTokens.length === 1) {
+                if (!exactTitlePresent && matchedTokens === 0) return true;
+            }
+
+            return !channelMatches && tokenRatio < 0.75;
+        }
+
+        function isIframeVideoTopic() {
+            try {
+                const data = ytPlayer?.getVideoData?.() || {};
+                const author = cleanText(data.author || '');
+                const title = cleanText(data.title || '');
+                if (!author && !title) return null;
+                if (isAutoGeneratedTopicItem({ channel: author, title })) return true;
+
+                const artists = cleanText(dom.trackArtist?.textContent || '')
+                    .split(',')
+                    .map(s => s.trim())
+                    .filter(Boolean);
+                const expectedTitle = cleanText(dom.trackTitle?.textContent || '');
+                return isMetadataMismatch(title, author, artists, expectedTitle);
+            } catch {
+                return null;
+            }
+        }
+
+        async function advancePastTopicVideo(reason = 'iframe_topic') {
+            const badId = activeVideoId;
+            if (badId) triedMvIds.add(badId);
+            if (triedMvIds.size > MAX_VIDEO_SWAPS) {
+                warnDebug('resolve:iframe_swap_cap_reached', { reason, tried: Array.from(triedMvIds) });
+                stopAllVideo();
+                return false;
+            }
+
+            if (currentTrackKey && badId) {
+                const cache = loadCache();
+                if (cache[currentTrackKey]?.id === badId) {
+                    delete cache[currentTrackKey];
+                    saveCache(cache);
+                }
+            }
+
+            while (activeMvIndex < activeMvQueue.length) {
+                const next = activeMvQueue[activeMvIndex++];
+                if (!next?.videoId || triedMvIds.has(next.videoId)) continue;
+                activeVideoId = next.videoId;
+                pendingIframeId = '';
+                
+                if (next.duration > 0) {
+                    activeVideoDuration = next.duration;
+                    refreshVideoLengthDelta();
+                }
+                playViaIframe(next.videoId, getTargetVideoTime());
+                return true;
+            }
+
+            if (!topicFallbackInflight && currentTrackKey && dom.trackTitle?.textContent) {
+                topicFallbackInflight = true;
+                const genAtStart = trackGeneration;
+                const keyAtStart = currentTrackKey;
+                const title = cleanText(dom.trackTitle.textContent);
+                const artists = cleanText(dom.trackArtist?.textContent || '').split(',').map(s => s.trim()).filter(Boolean);
+                const cleanTitle = title.replace(/\(feat.*?\)|\[.*?\]|\(Official.*?\)/gi, '').split('-')[0].trim();
+                const primaryArtist = cleanText((artists[0] || '')).replace(/- Topic/gi, '').trim();
+                try {
+                    const queries = [
+                        `"${primaryArtist}" "${cleanTitle}" music video`,
+                        `${primaryArtist} ${cleanTitle} music video`,
+                        `${cleanTitle} official music video`
+                    ];
+                    const pool = [];
+                    const seen = new Set(triedMvIds);
+                    for (const q of queries) {
+                        const batch = await searchInvidious(q);
+                        if (genAtStart !== trackGeneration || keyAtStart !== currentTrackKey) return false;
+                        for (const it of batch) {
+                            if (!it?.videoId || seen.has(it.videoId) || isAutoGeneratedTopicItem(it)) continue;
+                            seen.add(it.videoId);
+                            pool.push(it);
+                        }
+                        if (pool.length >= 5) break;
+                    }
+                    if (pool.length > 0) {
+                        activeMvQueue = pool;
+                        activeMvIndex = 0;
+                        topicFallbackInflight = false;
+                        return advancePastTopicVideo('fresh_search_after_topic');
+                    }
+                } catch {}
+                finally {
+                    topicFallbackInflight = false;
+                }
+            }
+
+            stopAllVideo();
+            return false;
+        }
+
+        function silenceYouTubeCaptions() {
+            if (!ytPlayer) return;
+            try {
+                ytPlayer.unloadModule?.('captions');
+                ytPlayer.unloadModule?.('cc');
+                ytPlayer.setOption?.('captions', 'track', {});
+                const iframeEl = ytPlayer.getIframe?.();
+                if (iframeEl) {
+                    iframeEl.setAttribute('tabindex', '-1');
+                    iframeEl.style.pointerEvents = 'none';
+                }
+            } catch {}
+        }
+
+        let endCurtainActive = false;
+        let bufferCurtainActive = false;
+        let verifyCurtainActive = false;
+
+        function syncCurtainOpacity() {
+            const visible = endCurtainActive || bufferCurtainActive || verifyCurtainActive;
+            document.documentElement.style.setProperty('--curtain-opacity', visible ? '1' : '0');
+        }
+
+        function setCurtainVisible(visible) {
+            // Kept for compatibility with buffer/verify hold paths; end-screen curtain uses updateVideoEndCurtain()
+            bufferCurtainActive = Boolean(visible);
+            syncCurtainOpacity();
+        }
+
+        function updateVideoEndCurtain(currentTime, duration) {
+            const rem = getVideoRemainingSeconds(currentTime, duration);
+            endCurtainActive = rem !== null && rem <= END_CURTAIN_LEAD_SEC;
+            syncCurtainOpacity();
+            return endCurtainActive;
+        }
+
+        function refreshVideoLengthDelta() {
+            if (activeVideoDuration > 0 && currentDuration > 0) {
+                const diff = activeVideoDuration - currentDuration;
+                videoIsLonger = diff > 3;
+                videoLengthDiff = videoIsLonger ? diff : 0;
+            } else {
+                videoIsLonger = false;
+                videoLengthDiff = 0;
+            }
+            recomputeSponsorBlockOffset();
+        }
+
+        function getDirectBufferedAhead(currentTime) {
+            const ranges = dom.mvVideo.buffered;
+            if (!ranges || ranges.length === 0) return 0;
+            for (let i = 0; i < ranges.length; i++) {
+                const start = ranges.start(i);
+                const end = ranges.end(i);
+                if (currentTime >= start - 0.5 && currentTime <= end + 0.5) {
+                    return Math.max(0, end - currentTime);
+                }
+            }
+            return 0;
+        }
+
+        function getIframeBufferedAhead(currentTime) {
+            if (!ytPlayer?.getVideoLoadedFraction) return 0;
+            const frac = Number(ytPlayer.getVideoLoadedFraction() || 0);
+            const dur = Number((ytPlayer.getDuration?.() || activeVideoDuration || 0));
+            if (frac <= 0 || dur <= 0) return 0;
+            return Math.max(0, frac * dur - currentTime);
+        }
+
+        function enterBufferHold() {
+            bufferHoldActive = true;
+            if (!bufferHoldStartedAt) bufferHoldStartedAt = performance.now();
+            setCurtainVisible(true);
+        }
+
+        function releaseBufferHold(label) {
+            bufferHoldActive = false;
+            bufferHoldStartedAt = 0;
+            if (videoMode === 'iframe' && !topicVerified) {
+                setCurtainVisible(true);
+                setVideoVisible(false, label);
+                return;
+            }
+            setCurtainVisible(false);
+            setVideoVisible(true, label);
+        }
+
+        function canIssueSeek(targetTime, now) {
+            if (now - lastSeekAt < BUFFER_SEEK_COOLDOWN_MS) return false;
+            if (Math.abs(targetTime - lastBufferSeekTarget) < 0.75 && (now - lastSeekAt) < 4500) return false;
+            return true;
+        }
+
+        function loadSbCache() {
+            if (NO_CACHE) return {};
+            try {
+                const raw = JSON.parse(localStorage.getItem(SB_CACHE_KEY) || '{}');
+                return pruneCache(raw, { maxEntries: SB_CACHE_MAX_ENTRIES, ttlMs: SB_TTL_MS });
+            }
+            catch { return {}; }
+        }
+
+        function saveSbCache(cache) {
+            if (NO_CACHE) return;
+            const pruned = pruneCache(cache, { maxEntries: SB_CACHE_MAX_ENTRIES, ttlMs: SB_TTL_MS });
+            try {
+                localStorage.setItem(SB_CACHE_KEY, JSON.stringify(pruned));
+            } catch {
+                const smaller = pruneCache(pruned, { maxEntries: Math.max(20, Math.floor(SB_CACHE_MAX_ENTRIES / 2)), ttlMs: SB_TTL_MS });
+                try { localStorage.setItem(SB_CACHE_KEY, JSON.stringify(smaller)); } catch {}
+            }
+        }
+
+        async function fetchSponsorBlockSegments(videoId, gen = trackGeneration) {
+            activeSbSegments = [];
+            sbIntroOffset = 0;
+            if (!videoId) return [];
+
+            const cache = loadSbCache();
+            const cached = cache[videoId];
+            if (cached && (Date.now() - (cached.at || 0)) < SB_TTL_MS) {
+                activeSbSegments = Array.isArray(cached.segments) ? cached.segments : [];
+                recomputeSponsorBlockOffset();
+                return activeSbSegments;
+            }
+
+            if (inflightSbFetches.has(videoId)) {
+                return inflightSbFetches.get(videoId);
+            }
+
+            const fetchId = ++sbFetchGen;
+            const cats = encodeURIComponent(JSON.stringify(SB_CATEGORIES));
+            const url = buildRequestUrl(`${SPONSORBLOCK_API}?videoID=${encodeURIComponent(videoId)}&categories=${cats}`);
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 3000);
+
+            const req = (async () => {
+                try {
+                    const res = await fetch(url, { signal: controller.signal });
+                    if (res.status === 404) {
+                        cache[videoId] = { at: Date.now(), segments: [] };
+                        saveSbCache(cache);
+                        return [];
+                    }
+                    if (!res.ok) throw new Error(`SB HTTP ${res.status}`);
+                    const data = await res.json();
+                    if (gen !== trackGeneration || fetchId !== sbFetchGen || activeVideoId !== videoId) return [];
+
+                    const segments = (Array.isArray(data) ? data : [])
+                        .map(s => ({
+                            category: String(s.category || ''),
+                            start: Number(s.segment?.[0] ?? 0),
+                            end: Number(s.segment?.[1] ?? 0)
+                        }))
+                        .filter(s => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start);
+
+                    cache[videoId] = { at: Date.now(), segments };
+                    saveSbCache(cache);
+                    activeSbSegments = segments;
+                    recomputeSponsorBlockOffset();
+                    return segments;
+                } catch (err) {
+                    warnDebug('sb:fetch_failed', { videoId, error: String(err) });
+                    return [];
+                } finally {
+                    clearTimeout(timer);
+                    inflightSbFetches.delete(videoId);
+                }
+            })();
+
+            inflightSbFetches.set(videoId, req);
+            return req;
+        }
+
+        function recomputeSponsorBlockOffset() {
+            sbIntroOffset = 0;
+            if (!SB_OFFSET_ENABLED || !activeSbSegments.length) return;
+
+            const lead = activeSbSegments.find(
+                s => (s.category === 'music_offtopic' || s.category === 'intro') && s.start <= 2.5 && s.end > 3
+            );
+            if (!lead) return;
+
+            if (activeVideoDuration > 0 && currentDuration > 0) {
+                const extra = activeVideoDuration - currentDuration;
+                if (extra >= lead.end * 0.5 && extra <= lead.end + 25) {
+                    sbIntroOffset = lead.end;
+                }
+            }
+        }
+
+        function getActiveSbSegment(videoTime) {
+            return activeSbSegments.find(s => videoTime >= s.start - 0.15 && videoTime < s.end - 0.25) || null;
+        }
+
+        // Single source of truth for target video clock:
+        // Uses raw extrapolated track progress (no default +1.0s VIDEO_OFFSET unless ?voffset= is explicitly passed).
+        const HARDCODED_VIDEO_OFFSET = 1.0;
+
+        function getTargetVideoTime() {
+            const baseClock = currentProgress;
+            const computedIntro = sbIntroOffset;
+            if (lockedIntroOffset === null && (activeVideoDuration > 0 || sbIntroOffset > 0)) {
+                lockedIntroOffset = computedIntro;
+            }
+            const effectiveIntro = lockedIntroOffset !== null ? lockedIntroOffset : computedIntro;
+            const explicitVOffset = urlParams.has('voffset') ? VIDEO_OFFSET : 0;
+            return Math.max(0, baseClock + effectiveIntro + HARDCODED_VIDEO_OFFSET + explicitVOffset + voffsetNudge);
+        }
+
+        if (DEBUG_MV) {
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'h' || e.key === 'H') document.getElementById('debug-hud')?.classList.toggle('is-visible');
+            });
+        }
+
+        function syncCoverFallbackDOM() {
+            const hasCover = Boolean(currentCoverUrl);
+            const isStopped = currentStatus === 'stopped' || !currentTrackKey;
+            const shouldShowCover = Boolean(hasCover && videoMode === 'none' && (coverFallbackActive || !bufferHoldActive));
+            const shouldShowLoader = Boolean(!isStopped && videoMode === 'none' && !shouldShowCover);
+            dom.videoCoverFallback.classList.toggle('is-visible', shouldShowCover);
+            dom.videoPlaceholder.classList.toggle('is-hidden', !shouldShowLoader);
+        }
+
+        function setCoverFallbackVisible(show) {
+            coverFallbackActive = Boolean(show);
+            syncCoverFallbackDOM();
+        }
+
+        function setVideoVisible(visible, label) {
+            if (dom.videoPlaceholderLabel && label) dom.videoPlaceholderLabel.textContent = label;
+            const allowShow = !visible || videoMode !== 'iframe' || topicVerified;
+            document.documentElement.style.setProperty('--video-opacity', allowShow && visible ? '1' : '0');
+            if (allowShow && visible) {
+                setCoverFallbackVisible(false);
+            } else if (!visible && (label === 'AMBIENT MODE' || label === 'MV UNAVAILABLE')) {
+                setCoverFallbackVisible(true);
+            }
+        }
+
+        function stopAllVideo() {
+            videoMode = 'none';
+            topicVerified = false;
+            topicCheckInProgress = false;
+            clearTimeout(topicCheckTimer);
+            activeVideoDuration = 0;
+            bufferHoldActive = false;
+            bufferHoldStartedAt = 0;
+            endCurtainActive = false;
+            bufferCurtainActive = false;
+            verifyCurtainActive = false;
+            syncCurtainOpacity();
+            dom.mvVideo.pause();
+            dom.mvVideo.removeAttribute('src');
+            dom.mvVideo.load();
+            dom.mvVideo.style.display = 'none';
+            dom.ytWrap.style.display = 'none';
+            try { ytPlayer?.stopVideo?.(); } catch {}
+            coverFallbackActive = true;
+            setVideoVisible(false, 'AMBIENT MODE');
+            syncCoverFallbackDOM();
+        }
+
+        function playViaDirectStream(streamUrl, startSeconds = 0, fallbackVideoId = '', gen = trackGeneration) {
+            if (gen !== trackGeneration || !streamUrl) {
+                fallbackToIframe(fallbackVideoId);
+                return;
+            }
+            videoMode = 'direct';
+            if (fallbackVideoId) fetchSponsorBlockSegments(fallbackVideoId, gen);
+            topicVerified = true;
+            bufferHoldActive = true;
+            bufferHoldStartedAt = performance.now();
+            lastBufferSeekTarget = startSeconds;
+            dom.ytWrap.style.display = 'none';
+            try { ytPlayer?.pauseVideo?.(); } catch {}
+
+            dom.mvVideo.style.display = 'block';
+            dom.mvVideo.preload = 'auto';
+            dom.mvVideo.crossOrigin = 'anonymous';
+            dom.mvVideo.muted = true;
+            try {
+                for (let i = 0; i < dom.mvVideo.textTracks.length; i++) {
+                    dom.mvVideo.textTracks[i].mode = 'disabled';
+                }
+            } catch {}
+            dom.mvVideo.src = streamUrl;
+            enterBufferHold();
+
+            const tryStartWhenBuffered = () => {
+                if (gen !== trackGeneration || videoMode !== 'direct') return;
+                const now = performance.now();
+                const target = getTargetVideoTime();
+                const ahead = getDirectBufferedAhead(dom.mvVideo.currentTime || target);
+                const waited = now - bufferHoldStartedAt;
+                if (ahead >= PREBUFFER_MIN || dom.mvVideo.readyState >= 4 || waited >= BUFFER_WAIT_MS) {
+                    try {
+                        if (Math.abs((dom.mvVideo.currentTime || 0) - target) > 0.9) {
+                            dom.mvVideo.currentTime = Math.max(0, target);
+                        }
+                    } catch {}
+                    if (isPlaying) {
+                        dom.mvVideo.play()
+                            .then(() => {
+                                if (gen === trackGeneration) releaseBufferHold('MUSIC VIDEO · HD');
+                            })
+                            .catch(() => fallbackToIframe(fallbackVideoId));
+                    }
+                }
+            };
+
+            dom.mvVideo.onloadedmetadata = () => {
+                if (gen !== trackGeneration || videoMode !== 'direct') return;
+                if (Number.isFinite(dom.mvVideo.duration) && dom.mvVideo.duration > 0) {
+                    activeVideoDuration = dom.mvVideo.duration;
+                    refreshVideoLengthDelta();
+                }
+                try { dom.mvVideo.currentTime = Math.max(0, startSeconds); } catch {}
+                tryStartWhenBuffered();
+            };
+            dom.mvVideo.onprogress = tryStartWhenBuffered;
+            dom.mvVideo.oncanplaythrough = tryStartWhenBuffered;
+            dom.mvVideo.onerror = () => {
+                if (gen === trackGeneration && videoMode === 'direct') fallbackToIframe(fallbackVideoId);
+            };
+        }
+
+        function fallbackToIframe(videoId) {
+            if (!videoId) return stopAllVideo();
+            playViaIframe(videoId, getTargetVideoTime());
+        }
+
+        function playViaIframe(videoId, startSeconds = 0) {
+            videoMode = 'iframe';
+            if (videoId) fetchSponsorBlockSegments(videoId, trackGeneration);
+            topicVerified = false;
+            topicCheckInProgress = false;
+            bufferHoldActive = true;
+            bufferHoldStartedAt = performance.now();
+            lastBufferSeekTarget = startSeconds;
+            dom.mvVideo.pause();
+            dom.mvVideo.style.display = 'none';
+            dom.ytWrap.style.display = 'block';
+            enterBufferHold();
+
+            if (!ytReady || !ytPlayer) {
+                pendingIframeId = videoId;
+                return;
+            }
+            const startNow = performance.now();
+            ytPlayer.loadVideoById({
+                videoId,
+                startSeconds: Math.max(0, startSeconds),
+                suggestedQuality: 'hd1080'
+            });
+            ytPlayer.mute();
+            lastSeekAt = startNow;
+            lastSyncCheck = startNow;
+            if (!isPlaying) ytPlayer.pauseVideo();
+        }
+
+        // =====================================================================
+        // 4. INVIDIOUS SEARCH & CANDIDATE SCORING
+        // =====================================================================
+        function extractIdFromUrlOrId(val = '') {
+            const m = String(val).match(/(?:v=|\/vi\/|embed\/|shorts\/|^)([A-Za-z0-9_-]{11})(?:[?&/]|$)/);
+            return m ? m[1] : '';
+        }
+
+        async function fetchInvidiousJson(path, timeoutMs = 3500, label = 'fetch') {
+            let lastErr = null;
+            for (const base of INVIDIOUS_INSTANCES) {
+                if (deadHosts.has(base)) continue;
+                const url = buildRequestUrl(`${base}${path}`);
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), timeoutMs);
+                try {
+                    const res = await fetch(url, { signal: controller.signal });
+                    const text = await res.text();
+                    if (!res.ok) {
+                        if (res.status === 401 || res.status === 403 || res.status === 404) deadHosts.add(base);
+                        throw new Error(`HTTP ${res.status}`);
+                    }
+                    const trimmed = text.trimStart();
+                    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+                        deadHosts.add(base);
+                        throw new Error('Non-JSON response');
+                    }
+                    return JSON.parse(text);
+                } catch (err) {
+                    lastErr = err;
+                    warnDebug(`${label}:host_failed`, { base, path, error: String(err) });
+                    if (label === 'video') break;
+                } finally {
+                    clearTimeout(timer);
+                }
+            }
+            throw lastErr || new Error('All Invidious instances failed');
+        }
+
+        function normalizeArtistName(str = '') {
+            return cleanText(str)
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[-–—_]+/g, ' ')
+                .replace(/\b(vevo|official|topic|records|music)\b/g, ' ')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function artistSimilarity(a = '', b = '') {
+            const na = normalizeArtistName(a);
+            const nb = normalizeArtistName(b);
+            if (!na || !nb) return 0;
+            if (na === nb) return 1;
+
+            const ca = na.replace(/\s+/g, '');
+            const cb = nb.replace(/\s+/g, '');
+            if (ca && cb && (ca === cb || ca.includes(cb) || cb.includes(ca))) return 0.92;
+            if (na.includes(nb) || nb.includes(na)) return 0.85;
+
+            const tokA = new Set(na.split(' ').filter(t => t.length >= 2));
+            const tokB = new Set(nb.split(' ').filter(t => t.length >= 2));
+            if (tokA.size > 0 && tokB.size > 0) {
+                let inter = 0;
+                for (const t of tokA) if (tokB.has(t)) inter++;
+                const jacc = inter / Math.max(tokA.size, tokB.size);
+                if (jacc >= 0.5) return 0.72 + jacc * 0.2;
+            }
+
+            const m = ca.length;
+            const n = cb.length;
+            if (Math.abs(m - n) > 4 || Math.max(m, n) < 4) return 0;
+            const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+            for (let i = 0; i <= m; i++) dp[i][0] = i;
+            for (let j = 0; j <= n; j++) dp[0][j] = j;
+            for (let i = 1; i <= m; i++) {
+                for (let j = 1; j <= n; j++) {
+                    const cost = ca[i - 1] === cb[j - 1] ? 0 : 1;
+                    dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+                }
+            }
+            const ratio = 1 - dp[m][n] / Math.max(m, n);
+            return ratio >= 0.72 ? ratio * 0.9 : 0;
+        }
+
+        function tokenizeMeta(str = '') {
+            return cleanText(str)
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .split(/\s+/)
+                .filter(t => t.length >= 2 && !['the', 'and', 'feat', 'ft', 'with', 'official', 'video', 'music', 'mv', 'hd', '4k', 'audio', 'topic'].includes(t));
+        }
+
+        function isTopicChannel(channel = '') {
+            const c = cleanText(channel);
+            return /(?:^|\s)-\s*topic$/i.test(c) || /\btopic\b/i.test(c);
+        }
+
+        function isAutoGeneratedTopicItem(item = {}) {
+            const channel = cleanText(item.channel || '');
+            const title = cleanText(item.title || '');
+            if (isTopicChannel(channel)) return true;
+            return /\bprovided to youtube by\b|\bauto-generated by youtube\b/i.test(title);
+        }
+
+        function scoreCandidateStrict(item, meta) {
+            const title = cleanText(item.title || '').toLowerCase();
+            const channel = cleanText(item.channel || '').toLowerCase();
+            const itemDur = Number(item.duration || 0);
+            const targetDur = Number(meta.duration || 0);
+
+            const cleanTitle = cleanText(meta.title || '').replace(/\(feat.*?\)|\[.*?\]|\(Official.*?\)/gi, '').split('-')[0].trim();
+            const titleLower = cleanTitle.toLowerCase();
+            const artistList = (meta.artists || []).map(a => cleanText(a).replace(/- Topic/gi, '').toLowerCase()).filter(Boolean);
+            const albumLower = cleanText(meta.album || '').toLowerCase();
+            const titleTokens = tokenizeMeta(cleanTitle);
+
+            let score = 0;
+            let matchedTitleTokens = 0;
+            for (const tok of titleTokens) {
+                if (title.includes(tok)) matchedTitleTokens++;
+            }
+            const titleRatio = titleTokens.length > 0 ? matchedTitleTokens / titleTokens.length : 0;
+            const exactTitleMatch = Boolean(titleLower && title.includes(titleLower));
+
+            if (exactTitleMatch) score += 24;
+            else score += Math.round(titleRatio * 12);
+
+            if (titleTokens.length >= 2 && titleRatio < 0.75) score -= 42;
+            else if (titleTokens.length === 1 && !exactTitleMatch) score -= 35;
+            if (!exactTitleMatch && titleRatio < 1.0) score -= 18;
+
+            let channelSim = 0;
+            let titleArtSim = 0;
+            for (const art of artistList) {
+                channelSim = Math.max(channelSim, artistSimilarity(channel, art));
+                titleArtSim = Math.max(titleArtSim, artistSimilarity(title, art));
+            }
+
+            const matchedArtist = channelSim >= 0.66;
+            if (matchedArtist) score += Math.round(channelSim * 30) + 12;
+            else if (titleArtSim >= 0.85) score -= 48;
+            else score -= 55;
+
+            if (albumLower && albumLower.length >= 3 && title.includes(albumLower)) score += 3;
+
+            if (title.includes('official music video')) score += 14;
+            else if (title.includes('official video')) score += 11;
+            else if (title.includes('music video')) score += 7;
+
+            if (targetDur > 0 && itemDur > 0) {
+                const diff = Math.abs(itemDur - targetDur);
+                if (diff <= 5) score += 14;
+                else if (diff <= 15) score += 8;
+                else if (diff <= 30) score += 2;
+                else if (diff > 60) score -= 30;
+                else if (diff > 45) score -= 18;
+            }
+
+            const fanPenalties = [
+                'fan made', 'fan-made', 'fanmade', 'animation', 'animated', 'amv', 'gacha',
+                'mmv', 'pmv', 'concept', 'ai video', 'ai music video', 'edit', 'tribute',
+                'reupload', 'mashup', 'nightcore', 'slowed', 'sped up', '8d audio', 'bass boosted',
+                'gummibar', 'gummy bear', 'tcf official', 'meme', 'shitpost', 'ytp', 'parody', 'crossover'
+            ];
+            for (const p of fanPenalties) {
+                if (title.includes(p) && !titleLower.includes(p)) score -= 32;
+            }
+
+            const penalties = ['lyric', 'lyrics', 'official audio', 'audio', 'live', 'cover', 'reaction', 'karaoke', 'remix', 'visualizer'];
+            for (const p of penalties) {
+                if (title.includes(p) && !titleLower.includes(p)) score -= 12;
+            }
+
+            const nonVocalPenalties = ['instrumental', 'backing track', 'minus one', 'karaoke version', 'dub', 'acapella', 'a cappella'];
+            for (const p of nonVocalPenalties) {
+                if (title.includes(p) && !titleLower.includes(p)) score -= 45;
+            }
+
+            if (channel.includes('vevo')) score += 10;
+            if (channel.includes('official')) score += 6;
+            if (isTopicChannel(channel)) score -= 80;
+            if (channel.includes('fan') || channel.includes('edits') || channel.includes('archive') || channel.includes('animations')) {
+                score -= 26;
+            }
+
+            return { score, matchedArtist, titleRatio, itemDur, targetDur };
+        }
+
+        async function searchInvidious(query) {
+            try {
+                const data = await fetchInvidiousJson(`/api/v1/search?q=${encodeURIComponent(query)}&type=video`, 3500, 'search');
+                if (!Array.isArray(data)) return [];
+                return data
+                    .filter(it => it?.videoId)
+                    .map(it => ({
+                        videoId: it.videoId,
+                        title: cleanText(it.title || ''),
+                        channel: cleanText(it.author || ''),
+                        duration: Number(it.lengthSeconds || 0)
+                    }));
+            } catch (err) {
+                warnDebug('search:failed', { query, error: String(err) });
+                return [];
+            }
+        }
+
+        function pickBestVideoStream(adaptiveFormats = [], formatStreams = []) {
+            const all = [...adaptiveFormats, ...formatStreams]
+                .filter(f => f?.url && String(f.type || '').startsWith('video/'));
+            if (!all.length) return '';
+
+            all.sort((a, b) => {
+                const rank = (f) => {
+                    const type = String(f.type || '').toLowerCase();
+                    const height = parseInt(f.resolution || f.qualityLabel || '0', 10) || 0;
+                    const isVideoOnly = !type.includes('audio') && !String(f.container || '').includes('3gp');
+                    let s = 0;
+                    if (isVideoOnly) s += 20;
+                    if (type.includes('video/mp4')) s += 15;
+                    else if (type.includes('video/webm')) s += 8;
+                    if (height >= 720 && height <= 1080) s += 15;
+                    else if (height > 1080) s += 8;
+                    else if (height >= 480) s += 5;
+                    return s;
+                };
+                return rank(b) - rank(a);
+            });
+            return all[0].url;
+        }
+
+        async function fetchInvidiousVideo(videoId) {
+            try {
+                const data = await fetchInvidiousJson(`/api/v1/videos/${videoId}`, 3500, 'video');
+                const streamUrl = pickBestVideoStream(data?.adaptiveFormats, data?.formatStreams);
+                const duration = Number(data?.lengthSeconds || 0);
+                return { streamUrl, duration };
+            } catch {
+                return { streamUrl: '', duration: 0 };
+            }
+        }
+
+        async function startVideoForId(videoId, duration, gen) {
+            if (gen !== trackGeneration) return;
+            activeVideoId = videoId;
+            if (duration > 0) {
+                activeVideoDuration = duration;
+                refreshVideoLengthDelta();
+            }
+            playViaIframe(videoId, getTargetVideoTime());
+        }
+
+        async function resolveMusicVideo(title, artists, duration, trackKey, album = '') {
+            const gen = ++trackGeneration;
+            const forcedId = extractIdFromUrlOrId(FORCED_YT_ID);
+
+            if (!forcedId && (Date.now() - (recentMvAttempts.get(trackKey) || 0)) < MV_RETRY_COOLDOWN_MS) {
+                const cache = loadCache();
+                if (!cache[trackKey]?.id) {
+                    stopAllVideo();
+                    return;
+                }
+            }
+
+            if (!forcedId && inflightMvResolves.has(trackKey)) {
+                return inflightMvResolves.get(trackKey);
+            }
+
+            const runResolve = (async () => {
+                recentMvAttempts.set(trackKey, Date.now());
+
+                if (forcedId) {
+                    await startVideoForId(forcedId, 0, gen);
+                    return;
+                }
+
+                const cache = loadCache();
+                if (isTrackCachedMiss(cache, trackKey)) {
+                    stopAllVideo();
+                    return;
+                }
+                if (cache[trackKey]?.id) {
+                    const cached = cache[trackKey];
+                    await startVideoForId(cached.id, Number(cached.duration || 0), gen);
+                    return;
+                }
+
+                const cleanTitle = cleanText(title).replace(/\(feat.*?\)|\[.*?\]|\(Official.*?\)/gi, '').split('-')[0].trim();
+                const primaryArtist = cleanText((artists[0] || '').split(',')[0]).replace(/- Topic/gi, '').trim();
+                const queries = [
+                    `"${primaryArtist}" "${cleanTitle}" official music video`,
+                    `${primaryArtist} ${cleanTitle} official music video`,
+                    `${cleanTitle} official music video`
+                ];
+
+                setVideoVisible(false, 'SEARCHING MV...');
+                const candidateMap = new Map();
+                for (const q of queries) {
+                    const batch = await searchInvidious(q);
+                    if (gen !== trackGeneration || trackKey !== currentTrackKey) return;
+                    for (const it of batch) {
+                        if (!candidateMap.has(it.videoId)) candidateMap.set(it.videoId, it);
+                    }
+                    if (candidateMap.size >= 12) break;
+                }
+
+                const candidates = Array.from(candidateMap.values());
+                if (!candidates.length) {
+                    cache[trackKey] = { miss: true, at: Date.now() };
+                    saveCache(cache);
+                    stopAllVideo();
+                    return;
+                }
+
+                const fanRegex = /\b(fan[- ]?made|fans?[- ]?song|gameplay|walkthrough|playthrough|bpm\s*\d+|osu|beat\s*saber|geometry\s*dash|dead\s*as\s*disco|animation|animated|amv|gacha|mmv|pmv|sfm|mmd|ai[- ]?video|concept|tribute|edit|nightcore|slowed|sped[- ]?up|chart|mod)\b/i;
+                const instrumentalRegex = /\b(instrumental|backing\s*track|minus\s*one|karaoke|a\s*cappella|acapella)\b/i;
+                const trackIsInstrumental = instrumentalRegex.test(title);
+                const meta = { title: cleanTitle, artists, album, duration };
+
+                const nonFan = candidates
+                    .map(c => {
+                        const ev = scoreCandidateStrict(c, meta);
+                        const titleIsFan = fanRegex.test(c.title || '');
+                        const isFan = titleIsFan || fanRegex.test(c.channel || '');
+                        const authorMatches = artists.some(a => artistSimilarity(c.channel, a) >= 0.72);
+                        if (isFan && !authorMatches) ev.score -= 45;
+                        if (titleIsFan) ev.score -= 20;
+                        return { item: c, eval: ev, isFan, authorMatches };
+                    })
+                    .filter(x => {
+                        const isInst = !trackIsInstrumental && instrumentalRegex.test(x.item.title || '');
+                        if (isInst && !x.authorMatches) return false;
+                        if (isInst) x.eval.score -= 50;
+                        return !x.isFan || x.authorMatches;
+                    })
+                    .sort((a, b) => b.eval.score - a.eval.score);
+
+                const mvCandidates = nonFan.filter(x => !isAutoGeneratedTopicItem(x.item));
+                if (!mvCandidates.length) {
+                    cache[trackKey] = { miss: true, at: Date.now() };
+                    saveCache(cache);
+                    stopAllVideo();
+                    return;
+                }
+
+                const titleTokens = tokenizeMeta(cleanTitle);
+                const strictTitlePool = mvCandidates.filter(x => {
+                    if (titleTokens.length >= 2) return x.eval.titleRatio >= 0.75;
+                    if (titleTokens.length === 1) return x.eval.titleRatio >= 1.0;
+                    return true;
+                });
+
+                const artistList = artists.map(a => cleanText(a).replace(/- Topic/gi, '').toLowerCase()).filter(Boolean);
+                const hasExplicitVideoCandidate = strictTitlePool.some(x =>
+                    /\b(music video|official video|mv|visualizer|performance)\b/i.test(x.item.title || '')
+                );
+
+                function looksLikeBareTopic(entry) {
+                    const cTitle = cleanText(entry.item.title || '').toLowerCase();
+                    const cChannel = cleanText(entry.item.channel || '').toLowerCase();
+                    if (isAutoGeneratedTopicItem(entry.item)) return true;
+
+                    const hasVideoTag = /\b(music video|official video|mv|lyric|lyrics|visualizer|live|trailer|teaser|cover|remix|acapella|instrumental)\b/i.test(cTitle);
+                    const matchesCleanTitle = cleanTitle && cTitle === cleanTitle.toLowerCase();
+                    const matchesArtistExactly = artistList.some(a => a && cChannel === a);
+                    return hasExplicitVideoCandidate && matchesCleanTitle && matchesArtistExactly && !hasVideoTag;
+                }
+
+                const queue = strictTitlePool.filter(x => {
+                    const durOk = !(duration > 0 && x.eval.itemDur > 0 && Math.abs(x.eval.itemDur - duration) > 60);
+                    const titleOk = !(
+                        (titleTokens.length >= 2 && x.eval.titleRatio < 0.75) ||
+                        (titleTokens.length === 1 && x.eval.titleRatio < 1.0)
+                    );
+                    const notMeme = !MEME_MISMATCH_REGEX.test(x.item.title || '') && !MEME_MISMATCH_REGEX.test(x.item.channel || '');
+                    return durOk && titleOk && notMeme && x.eval.score >= 22 && x.eval.matchedArtist;
+                });
+
+                activeMvQueue = queue.map(x => x.item);
+                activeMvIndex = 0;
+                triedMvIds = new Set();
+
+                let chosen = null;
+                for (let i = 0; i < queue.length; i++) {
+                    const entry = queue[i];
+                    if (looksLikeBareTopic(entry)) {
+                        triedMvIds.add(entry.item.videoId);
+                        continue;
+                    }
+                    chosen = entry;
+                    activeMvIndex = i + 1;
+                    break;
+                }
+
+                if (!chosen) {
+                    const fallbackPool = mvCandidates
+                        .filter(x => x.eval.matchedArtist && !MEME_MISMATCH_REGEX.test(x.item.title || '') && !MEME_MISMATCH_REGEX.test(x.item.channel || ''))
+                        .map(x => x.item)
+                        .filter(it => !triedMvIds.has(it.videoId));
+                    if (fallbackPool.length > 0) {
+                        activeMvQueue = fallbackPool;
+                        activeMvIndex = 1;
+                        chosen = { item: fallbackPool[0], eval: { score: 0 } };
+                    } else {
+                        cache[trackKey] = { miss: true, at: Date.now() };
+                        saveCache(cache);
+                        stopAllVideo();
+                        return;
+                    }
+                }
+
+                const best = chosen.item;
+                cache[trackKey] = { id: best.videoId, duration: best.duration };
+                saveCache(cache);
+                await startVideoForId(best.videoId, best.duration, gen);
+            })();
+
+            inflightMvResolves.set(trackKey, runResolve);
+            try {
+                return await runResolve;
+            } finally {
+                if (inflightMvResolves.get(trackKey) === runResolve) inflightMvResolves.delete(trackKey);
+            }
+        }
+
+        function getVideoRemainingSeconds(currentTime, duration) {
+            const dur = Number(duration || 0);
+            const cur = Number(currentTime || 0);
+            if (!Number.isFinite(dur) || dur <= 0 || !Number.isFinite(cur)) return null;
+            return Math.max(0, dur - cur);
+        }
+
+        function shouldShowEndCurtain(currentTime, duration) {
+            const remaining = getVideoRemainingSeconds(currentTime, duration);
+            if (remaining === null) return false;
+            return remaining <= END_CURTAIN_LEAD_SEC;
+        }
+
+        function syncVideoPlayback(now) {
+            const targetTime = getTargetVideoTime();
+
+            if (videoMode === 'direct') {
+                const curT = dom.mvVideo.currentTime || 0;
+                const directDur = Number.isFinite(dom.mvVideo.duration) && dom.mvVideo.duration > 0
+                    ? dom.mvVideo.duration
+                    : activeVideoDuration;
+                const nearEndDirect = updateVideoEndCurtain(curT, directDur);
+
+                if (!isPlaying || currentStatus === 'stopped') {
+                    if (!dom.mvVideo.paused) dom.mvVideo.pause();
+                    bufferCurtainActive = true;
+                    syncCurtainOpacity();
+                    return;
+                }
+                if (nearEndDirect) return;
+
+                const sbSeg = SB_SKIP_ENABLED ? getActiveSbSegment(curT) : null;
+                if (sbSeg && now - lastSbSkipAt > 2000 && sbSeg.end < (dom.mvVideo.duration || Infinity) - 1) {
+                    try { dom.mvVideo.currentTime = sbSeg.end; } catch {}
+                    lastSbSkipAt = now;
+                    lastSeekAt = now;
+                    return;
+                }
+
+                const ahead = getDirectBufferedAhead(curT);
+                const waited = bufferHoldStartedAt ? (now - bufferHoldStartedAt) : 0;
+
+                if (bufferHoldActive) {
+                    if (!dom.mvVideo.paused) dom.mvVideo.pause();
+                    if (ahead >= PREBUFFER_MIN || dom.mvVideo.readyState >= 4 || waited >= BUFFER_WAIT_MS) {
+                        releaseBufferHold('MUSIC VIDEO · HD');
+                        dom.mvVideo.play().catch(() => {});
+                    }
+                    return;
+                }
+                if (ahead < 6.0 && dom.mvVideo.readyState < 3 && waited < BUFFER_WAIT_MS) {
+                    enterBufferHold();
+                    dom.mvVideo.pause();
+                    return;
+                }
+                if (dom.mvVideo.paused) dom.mvVideo.play().catch(() => {});
+
+                if (now - lastSyncCheck > 1100) {
+                    lastSyncCheck = now;
+                    const drift = targetTime - curT;
+                    lastSyncDrift = drift;
+                    if (Math.abs(drift) > Math.max(BUFFER_DRIFT_THRESHOLD, 1.2) && canIssueSeek(targetTime, now)) {
+                        try { dom.mvVideo.currentTime = targetTime; } catch {}
+                        lastSeekAt = now;
+                        lastBufferSeekTarget = targetTime;
+                        dom.mvVideo.playbackRate = 1.0;
+                    } else if (Math.abs(drift) > 0.35) {
+                        dom.mvVideo.playbackRate = Math.max(0.94, Math.min(1.06, 1.0 + drift * 0.08));
+                    } else {
+                        dom.mvVideo.playbackRate = 1.0;
+                    }
+                }
+                return;
+            }
+
+            if (videoMode === 'iframe' && ytReady && ytPlayer && activeVideoId) {
+                if (now - lastSyncCheck > 2000) silenceYouTubeCaptions();
+                const dur = ytPlayer.getDuration?.() || 0;
+                if (dur > 0 && dur !== activeVideoDuration) {
+                    activeVideoDuration = dur;
+                    refreshVideoLengthDelta();
+                }
+
+                const state = ytPlayer.getPlayerState?.() ?? -1;
+                const ytTime = ytPlayer.getCurrentTime?.() || 0;
+                const iframeDur = dur > 0 ? dur : activeVideoDuration;
+                const remainingVideo = getVideoRemainingSeconds(ytTime, iframeDur);
+                const nearEndIframe = updateVideoEndCurtain(ytTime, iframeDur);
+
+                if (!isPlaying || currentStatus === 'stopped') {
+                    if (state === YT.PlayerState.PLAYING) ytPlayer.pauseVideo();
+                    bufferCurtainActive = true;
+                    syncCurtainOpacity();
+                    return;
+                }
+
+                const sbSegIframe = SB_SKIP_ENABLED ? getActiveSbSegment(ytTime) : null;
+                if (sbSegIframe && now - lastSbSkipAt > 2000 && sbSegIframe.end < (activeVideoDuration || Infinity) - 1) {
+                    try {
+                        ytPlayer.seekTo(sbSegIframe.end, true);
+                        lastSbSkipAt = now;
+                        lastSeekAt = now;
+                        lastBufferSeekTarget = sbSegIframe.end;
+                    } catch {}
+                    return;
+                }
+
+                const ahead = getIframeBufferedAhead(ytTime);
+                const waited = bufferHoldStartedAt ? (now - bufferHoldStartedAt) : 0;
+
+                if (nearEndIframe) {
+                    if (remainingVideo !== null && remainingVideo <= 1.5 && state === YT.PlayerState.PLAYING) {
+                        try { ytPlayer.pauseVideo(); } catch {}
+                    }
+                    return;
+                }
+                if (!bufferHoldActive && (videoMode !== 'iframe' || topicVerified)) {
+                    bufferCurtainActive = false;
+                    verifyCurtainActive = false;
+                    syncCurtainOpacity();
+                }
+
+                if (bufferHoldActive) {
+                    const hasEnoughBuffer = ahead >= Math.min(PREBUFFER_MIN, BUFFER_AHEAD_TARGET) || (state === YT.PlayerState.PLAYING && ahead >= 8.0);
+                    if (hasEnoughBuffer || waited >= BUFFER_WAIT_MS) {
+                        releaseBufferHold('MUSIC VIDEO');
+                        if (state !== YT.PlayerState.PLAYING) {
+                            try { ytPlayer.mute(); ytPlayer.playVideo(); } catch {}
+                        }
+                    } else if (state === YT.PlayerState.CUED || state === YT.PlayerState.UNSTARTED) {
+                        try { ytPlayer.mute(); ytPlayer.playVideo(); } catch {}
+                    }
+                    return;
+                }
+
+                if (state === YT.PlayerState.BUFFERING) return enterBufferHold();
+                if (state === YT.PlayerState.PAUSED || state === YT.PlayerState.CUED || state === YT.PlayerState.UNSTARTED) {
+                    try { ytPlayer.mute(); ytPlayer.playVideo(); } catch {}
+                }
+
+                if (now - lastSyncCheck > 1200) {
+                    lastSyncCheck = now;
+                    const drift = targetTime - ytTime;
+                    lastSyncDrift = drift;
+                    if (Math.abs(drift) > Math.max(BUFFER_DRIFT_THRESHOLD, 1.4) && canIssueSeek(targetTime, now)) {
+                        try {
+                            ytPlayer.seekTo(targetTime, true);
+                            lastSeekAt = now;
+                            lastBufferSeekTarget = targetTime;
+                        } catch {}
+                    } else if (typeof ytPlayer.setPlaybackRate === 'function') {
+                        try {
+                            if ((ytPlayer.getPlaybackRate?.() || 1) !== 1) ytPlayer.setPlaybackRate(1);
+                        } catch {}
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // 5. COVER-ART THEME
+        // =====================================================================
+        function tuneAccent(r, g, b, fallbackHex) {
+            const peak = Math.max(r, g, b);
+            if (peak < 42) return fallbackHex;
+            const boost = peak < 155 ? 175 / peak : 1.05;
+            return `rgb(${Math.min(255, Math.round(r * boost))}, ${Math.min(255, Math.round(g * boost))}, ${Math.min(255, Math.round(b * boost))})`;
+        }
+
+        function samplePatchAverage(cx, cy, radius, w, h) {
+            const x0 = Math.max(0, cx - radius), y0 = Math.max(0, cy - radius);
+            const x1 = Math.min(w - 1, cx + radius), y1 = Math.min(h - 1, cy + radius);
+            const pixels = colorCtx.getImageData(x0, y0, Math.max(1, x1 - x0 + 1), Math.max(1, y1 - y0 + 1)).data;
+            let r = 0, g = 0, b = 0, count = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+                r += pixels[i]; g += pixels[i + 1]; b += pixels[i + 2]; count++;
+            }
+            return [Math.round(r / count), Math.round(g / count), Math.round(b / count)];
+        }
+
+        function updateVisualTheme(coverUrl) {
+            if (!coverUrl) return;
+            const timestamped = `${coverUrl}${coverUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+            currentCoverUrl = timestamped;
+            dom.artworkWash.style.backgroundImage = `url("${timestamped}")`;
+            dom.coverThumb.style.backgroundImage = `url("${timestamped}")`;
+            dom.videoCoverBg.style.backgroundImage = `url("${timestamped}")`;
+            dom.videoCoverArt.style.backgroundImage = `url("${timestamped}")`;
+            if (videoMode === 'none') coverFallbackActive = true;
+            syncCoverFallbackDOM();
+
+            if (activeThemeImage) {
+                activeThemeImage.onload = null;
+                activeThemeImage.onerror = null;
+            }
+            const img = new Image();
+            activeThemeImage = img;
+            img.crossOrigin = 'Anonymous';
+            img.onload = () => {
+                if (activeThemeImage !== img) return;
+                try {
+                    colorCtx.clearRect(0, 0, 24, 24);
+                    colorCtx.drawImage(img, 0, 0, 24, 24);
+                    const s1 = samplePatchAverage(6, 7, 2, 24, 24);
+                    const s2 = samplePatchAverage(17, 16, 2, 24, 24);
+                    document.documentElement.style.setProperty('--accent-1', tuneAccent(s1[0], s1[1], s1[2], '#ff4d8d'));
+                    document.documentElement.style.setProperty('--accent-2', tuneAccent(s2[0], s2[1], s2[2], '#38bdf8'));
+                } catch {}
+            };
+            img.src = timestamped;
+        }
+
+        // =====================================================================
+        // 6. LYRICS
+        // =====================================================================
+        async function getLyrics(title, artists, duration, trackKey) {
+            activeLyricsAbort?.abort();
+            const controller = new AbortController();
+            activeLyricsAbort = controller;
+            const { signal } = controller;
+
+            currentLyrics = [];
+            currentLineIndex = -1;
+            dom.lyricLine.innerHTML = '';
+            dom.lyricNext.textContent = '';
+
+            const cleanTitle = title.replace(/\(feat.*?\)|\[.*?\]|\(Official.*?\)/gi, '').split('-')[0].trim();
+            const cleanArtist = (artists[0] || 'Unknown Artist').replace(/- Topic/gi, '').trim();
+            const roundedDuration = duration ? Math.round(duration) : null;
+
+            if (roundedDuration) {
+                try {
+                    const getUrl = `${LYRICS_HOST}/get?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(cleanArtist)}&duration=${roundedDuration}`;
+                    const response = await fetch(getUrl, { signal });
+                    if (signal.aborted || trackKey !== currentTrackKey) return;
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (data.syncedLyrics) {
+                            parseLyrics(data.syncedLyrics);
+                            return;
+                        }
+                    }
+                } catch (e) {
+                    if (e.name === 'AbortError') return;
+                }
+            }
+
+            try {
+                const searchUrl = `${LYRICS_HOST}/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(cleanArtist)}`;
+                const response = await fetch(searchUrl, { signal });
+                if (signal.aborted || trackKey !== currentTrackKey || !response.ok) return;
+
+                const results = await response.json();
+                const syncedResults = (Array.isArray(results) ? results : []).filter(r => r.syncedLyrics);
+                let match = syncedResults.find(r => duration && Math.abs(r.duration - duration) < 4);
+                if (!match && syncedResults.length > 0) {
+                    if (syncedResults[0].trackName?.toLowerCase() === cleanTitle.toLowerCase()) {
+                        match = syncedResults[0];
+                    }
+                }
+                if (match) parseLyrics(match.syncedLyrics);
+            } catch {}
+        }
+
+        function parseLyrics(syncedText) {
+            const lines = syncedText.split('\n');
+            const parsed = [];
+            const timeRegex = /\[(\d+):(\d+)(?:[.:](\d+))?\]/;
+
+            for (const line of lines) {
+                const match = line.match(timeRegex);
+                if (!match) continue;
+                const mins = parseInt(match[1], 10);
+                const secs = parseInt(match[2], 10);
+                const msStr = match[3] || '0';
+                const ms = parseInt(msStr.padEnd(3, '0').substring(0, 3), 10);
+                const totalSeconds = mins * 60 + secs + (ms / 1000);
+
+                const content = line.replace(/\[.*?\]/, '').trim();
+                if (!content) continue;
+
+                const words = content.split(/\s+/);
+                parsed.push({ time: totalSeconds, text: content, words });
+            }
+
+            parsed.sort((a, b) => a.time - b.time);
+            currentLyrics = parsed;
+        }
+
+        function formatTime(seconds) {
+            if (Number.isNaN(seconds) || seconds < 0) return '0:00';
+            return `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
+        }
+
+        // =====================================================================
+        // 7. VISUALIZER (SYNTH)
+        // =====================================================================
+        const vizCtx = dom.vizBottom?.getContext('2d');
+        const vizLeftCtx = dom.vizLeft?.getContext('2d');
+        const vizRightCtx = dom.vizRight?.getContext('2d');
+
+        let lastHudUpdate = 0;
+
+        let smoothEnergy = 0;
+        let smoothBass = 0;
+        let smoothTreble = 0;
+
+        const bottomPeaks = new Float32Array(72);
+        const sideLeftPeaks = new Float32Array(28);
+        const sideRightPeaks = new Float32Array(28);
+
+        function sampleVisualizerLevels(now) {
+            const active = isPlaying && currentStatus === 'playing' ? 1 : 0;
+            const t = now * 0.001;
+            const beat = Math.pow(0.5 + 0.5 * Math.sin(t * Math.PI * 2.1), 3);
+            const phrase = 0.5 + 0.5 * Math.sin(t * 1.15);
+            const bass = active * (0.28 + 0.55 * beat);
+            const mid = active * (0.2 + 0.4 * phrase);
+            const treble = active * (0.15 + 0.35 * (0.5 + 0.5 * Math.cos(t * 5.2)));
+
+            smoothBass += (bass - smoothBass) * 0.22;
+            smoothEnergy += ((bass * 0.6 + mid * 0.3 + treble * 0.1) - smoothEnergy) * 0.16;
+            smoothTreble += (treble - smoothTreble) * 0.18;
+
+            if (dom.glassPill) {
+                dom.glassPill.style.transform = `scale(${(1 + smoothBass * 0.022).toFixed(4)})`;
+            }
+            return { bass: smoothBass, treble: smoothTreble };
+        }
+
+        function syncCanvasSize(canvas, ctx) {
+            if (!canvas || !ctx) return;
+            const rect = canvas.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const w = Math.max(1, Math.floor(rect.width * dpr));
+            const h = Math.max(1, Math.floor(rect.height * dpr));
+            if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+            }
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function renderSideBars(canvas, ctx, peaks, now, bass, treble, accent1, accent2, mirror) {
+            if (!canvas || !ctx) return;
+            syncCanvasSize(canvas, ctx);
+            const { width: w, height: h } = canvas.getBoundingClientRect();
+            ctx.clearRect(0, 0, w, h);
+
+            const rows = peaks.length;
+            const gap = 3;
+            const padY = 10;
+            const rowH = Math.max(2, (h - padY * 2 - gap * (rows - 1)) / rows);
+
+            for (let i = 0; i < rows; i++) {
+                const norm = i / (rows - 1);
+                const centerWeight = 1 - Math.abs(norm - 0.5) * 0.55;
+                const amp = Math.min(1, (0.14 + 0.58 * bass * centerWeight + 0.28 * treble * Math.abs(Math.sin(now * 0.0055 + i * 0.42))) * (isPlaying ? 1 : 0.12));
+
+                peaks[i] = amp >= peaks[i] ? amp : Math.max(0, peaks[i] - 0.012);
+
+                const maxBarW = Math.max(8, w - 16);
+                const barW = Math.max(3, amp * maxBarW);
+                const y = padY + i * (rowH + gap);
+                const x = mirror ? (w - 8 - barW) : 8;
+
+                const grad = ctx.createLinearGradient(x, 0, x + barW, 0);
+                grad.addColorStop(0, mirror ? accent2 : accent1);
+                grad.addColorStop(1, mirror ? accent1 : accent2);
+                ctx.fillStyle = grad;
+                ctx.globalAlpha = 0.35 + amp * 0.62;
+                ctx.beginPath();
+                ctx.roundRect(x, y, barW, rowH, 3);
+                ctx.fill();
+
+                const peakX = mirror ? (w - 8 - peaks[i] * maxBarW) : (8 + peaks[i] * maxBarW);
+                ctx.fillStyle = '#ffffff';
+                ctx.globalAlpha = 0.78;
+                ctx.fillRect(mirror ? peakX - 2 : peakX, y, 2, rowH);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function renderAudioVisualizer(now) {
+            if (!vizCtx || !dom.vizBottom) return;
+            syncCanvasSize(dom.vizBottom, vizCtx);
+            const { width: w, height: h } = dom.vizBottom.getBoundingClientRect();
+            vizCtx.clearRect(0, 0, w, h);
+
+            const { bass, treble } = sampleVisualizerLevels(now);
+            const rootStyles = getComputedStyle(document.documentElement);
+            const accent1 = rootStyles.getPropertyValue('--accent-1').trim() || '#ff4d8d';
+            const accent2 = rootStyles.getPropertyValue('--accent-2').trim() || '#38bdf8';
+
+            const bars = bottomPeaks.length;
+            const barGap = 3;
+            const barW = Math.max(2, (w - barGap * (bars - 1)) / bars);
+            const midY = h * 0.78;
+
+            vizCtx.save();
+            vizCtx.shadowBlur = 12;
+            vizCtx.shadowColor = accent1;
+
+            for (let i = 0; i < bars; i++) {
+                const sym = Math.abs(i - (bars - 1) * 0.5) / ((bars - 1) * 0.5);
+                const arch = Math.cos(sym * Math.PI * 0.45);
+                const amp = Math.min(1, (0.16 + 0.62 * bass * arch + 0.28 * treble * Math.abs(Math.sin(now * 0.0065 + i * 0.34))) * (isPlaying ? 1 : 0.12));
+
+                bottomPeaks[i] = amp >= bottomPeaks[i] ? amp : Math.max(0, bottomPeaks[i] - 0.014);
+
+                const upH = Math.max(2, amp * (midY - 6) * (0.5 + 0.5 * arch));
+                const dnH = Math.max(1, upH * 0.28);
+                const x = i * (barW + barGap);
+
+                const grad = vizCtx.createLinearGradient(0, midY - upH, 0, midY + dnH);
+                grad.addColorStop(0, accent2);
+                grad.addColorStop(0.75, accent1);
+                grad.addColorStop(1, 'rgba(255,255,255,0.12)');
+                vizCtx.fillStyle = grad;
+                vizCtx.globalAlpha = 0.32 + amp * 0.65;
+                vizCtx.beginPath();
+                vizCtx.roundRect(x, midY - upH, barW, upH + dnH, 3);
+                vizCtx.fill();
+
+                const peakY = midY - bottomPeaks[i] * (midY - 6) * (0.5 + 0.5 * arch) - 3;
+                vizCtx.fillStyle = '#ffffff';
+                vizCtx.globalAlpha = 0.82;
+                vizCtx.fillRect(x, Math.max(1, peakY), barW, 2);
+            }
+            vizCtx.restore();
+            vizCtx.globalAlpha = 1;
+
+            renderSideBars(dom.vizLeft, vizLeftCtx, sideLeftPeaks, now, bass, treble, accent1, accent2, false);
+            renderSideBars(dom.vizRight, vizRightCtx, sideRightPeaks, now, bass, treble, accent1, accent2, true);
+        }
+
+        function updateHud(now) {
+            if (!DEBUG_MV) return;
+            const hud = document.getElementById('debug-hud');
+            if (!hud) return;
+            if (!hud.classList.contains('is-visible') || now - lastHudUpdate < 250) return;
+            lastHudUpdate = now;
+            let rawVidTime = 0;
+            try {
+                rawVidTime = videoMode === 'direct'
+                    ? (dom.mvVideo.currentTime || 0)
+                    : (ytPlayer?.getCurrentTime ? ytPlayer.getCurrentTime() : 0);
+            } catch { rawVidTime = 0; }
+            const vidTime = Number.isFinite(rawVidTime) ? rawVidTime : 0;
+            const targetTime = getTargetVideoTime();
+            const drift = videoMode === 'none'
+                ? '0.00'
+                : (Number.isFinite(targetTime - vidTime) ? (targetTime - vidTime).toFixed(2) : '0.00');
+            const audioSource = 'SYNTH';
+            hud.innerHTML = `
+                <div>mode: ${videoMode} | verified: ${topicVerified} | endCurtain: ${endCurtainActive}</div>
+                <div>target: ${Number.isFinite(targetTime) ? targetTime.toFixed(1) : '0.0'}s | vid: ${vidTime.toFixed(1)}s / ${(activeVideoDuration || 0).toFixed(1)}s | drift: ${drift}s</div>
+                <div>sbOffset: ${(Number.isFinite(sbIntroOffset) ? sbIntroOffset : 0).toFixed(1)}s | nudge: ${(Number.isFinite(voffsetNudge) ? voffsetNudge : 0).toFixed(2)}s</div>
+                <div>audio: ${audioSource} | rate: ${(Number.isFinite(playbackRate) ? playbackRate : 1).toFixed(2)}x</div>
+            `;
+        }
+
+        // =====================================================================
+        // 8. POLLING & RENDER LOOP
+        // =====================================================================
+        async function pollPlayer() {
+            const reqStartedAt = performance.now();
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 2500);
+            try {
+                const res = await fetch(API_URL, { signal: controller.signal });
+                if (!res.ok) throw new Error(`Player HTTP ${res.status}`);
+                const data = await res.json();
+                const rttSec = Math.min(0.6, Math.max(0, (performance.now() - reqStartedAt) / 1000));
+
+                if (!data || data.status === 'stopped') {
+                    document.body.classList.add('is-paused');
+                    currentStatus = 'stopped';
+                    isPlaying = false;
+                    dom.statusText.classList.remove('is-hidden');
+                    stopAllVideo();
+                    return;
+                }
+
+                dom.statusText.classList.add('is-hidden');
+                isPlaying = data.status === 'playing';
+                currentStatus = data.status;
+                document.body.classList.toggle('is-paused', !isPlaying);
+
+                const nowPoll = performance.now();
+                const title = cleanText(data.title || 'Unknown Track');
+                const artists = (data.artists || ['Unknown Artist']).map(cleanText);
+                const artistStr = artists.join(', ');
+                const duration = (data.duration || 0) / 1000;
+                const rawProgress = (data.progress || 0) / 1000;
+                const progress = isPlaying ? Math.min(duration || Infinity, rawProgress + rttSec * 0.5) : rawProgress;
+                const serverSongPos = progress + OFFSET;
+                const trackKey = `${title}-${artistStr}`;
+
+                currentDuration = duration;
+
+                if (trackKey !== currentTrackKey) {
+                    currentTrackKey = trackKey;
+                    trackGeneration++;
+                    pendingIframeId = '';
+                    activeVideoId = '';
+                    activeVideoDuration = 0;
+                    videoLengthDiff = 0;
+                    videoIsLonger = false;
+                    triedMvIds.clear();
+                    playbackRate = 1.0;
+                    lastSyncDrift = 0;
+                    lastTickTime = nowPoll;
+                    currentProgress = progress;
+                    currentSongPos = serverSongPos;
+                    lastPollAt = nowPoll;
+                    lastServerProgress = progress;
+                    lastSyncCheck = nowPoll;
+                    lastSeekAt = nowPoll;
+                    lastSbSkipAt = 0;
+                    lastBufferSeekTarget = -1;
+                    bufferHoldActive = false;
+                    bufferHoldStartedAt = 0;
+                    activeSbSegments = [];
+                    sbIntroOffset = 0;
+                    lockedIntroOffset = null;
+                    voffsetNudge = 0;
+                    clearTimeout(topicCheckTimer);
+                    try { dom.mvVideo.pause(); } catch {}
+                    try { ytPlayer?.pauseVideo?.(); } catch {}
+                    setCoverFallbackVisible(false);
+                    enterBufferHold();
+
+                    dom.trackTitle.textContent = title;
+                    dom.trackArtist.textContent = artistStr;
+                    dom.totalTime.textContent = formatTime(duration);
+
+                    if (data.cover_url) updateVisualTheme(data.cover_url);
+                    getLyrics(title, artists, duration, trackKey);
+                    resolveMusicVideo(title, artists, duration, trackKey, cleanText(data.album || ''));
+                } else {
+                    const drift = serverSongPos - currentSongPos;
+                    const absDrift = Math.abs(drift);
+                    if (!isPlaying || absDrift > 1.1) {
+                        currentSongPos = serverSongPos;
+                        currentProgress = progress;
+                        playbackRate = 1.0;
+                        lastSyncCheck = 0;
+                    } else if (absDrift > 0.08) {
+                        playbackRate = Math.max(0.85, Math.min(1.15, 1.0 + drift * 0.45));
+                    } else {
+                        playbackRate = 1.0;
+                    }
+                    lastPollAt = nowPoll;
+                    lastServerProgress = progress;
+                }
+
+                dom.timelineFill.style.width = `${(progress / (duration || 1)) * 100}%`;
+                dom.currentTime.textContent = formatTime(progress);
+            } catch {}
+            finally {
+                clearTimeout(timer);
+                setTimeout(pollPlayer, document.hidden ? 2500 : 1000);
+            }
+        }
+
+        function updateLyrics() {
+            if (!SHOW_LYRICS || currentLyrics.length === 0 || currentStatus !== 'playing') return;
+
+            let targetIndex = -1;
+            for (let i = 0; i < currentLyrics.length; i++) {
+                if (currentSongPos >= currentLyrics[i].time) targetIndex = i;
+                else break;
+            }
+            if (targetIndex === -1) return;
+
+            const lineData = currentLyrics[targetIndex];
+            const nextLine = currentLyrics[targetIndex + 1];
+
+            if (targetIndex !== currentLineIndex) {
+                currentLineIndex = targetIndex;
+                dom.lyricLine.innerHTML = lineData.words
+                    .map(w => `<span class="word">${escapeHtml(w)}</span>`)
+                    .join('');
+                dom.lyricNext.textContent = nextLine ? nextLine.text : '';
+            }
+
+            const lineStart = lineData.time;
+            const lineEnd = nextLine ? nextLine.time : lineStart + 4;
+            const rawLineDuration = Math.max(0.1, lineEnd - lineStart);
+            const timeInLine = currentSongPos - lineStart;
+
+            const naturalDuration = (lineData.words.length * 0.55) + 1.0;
+            const activeSingingDuration = Math.min(rawLineDuration, naturalDuration);
+
+            const totalChars = lineData.words.join('').length;
+            const isHighDensity = (totalChars / activeSingingDuration) > 12;
+
+            let totalWeight = 0;
+            const weights = lineData.words.map(w => {
+                let weight = Math.max(2, w.length);
+                if (/[.,!?]$/.test(w) && !isHighDensity) weight += 3;
+                totalWeight += weight;
+                return weight;
+            });
+
+            let activeWordIdx = -1;
+            if (timeInLine <= activeSingingDuration) {
+                let cumulativeTime = 0;
+                for (let j = 0; j < lineData.words.length; j++) {
+                    const wordDuration = (weights[j] / totalWeight) * activeSingingDuration;
+                    if (timeInLine >= cumulativeTime && timeInLine < cumulativeTime + wordDuration) {
+                        activeWordIdx = j;
+                        break;
+                    }
+                    cumulativeTime += wordDuration;
+                }
+            }
+
+            const spans = dom.lyricLine.children;
+            for (let i = 0; i < spans.length; i++) {
+                spans[i].classList.toggle('is-active', i === activeWordIdx);
+                spans[i].classList.toggle('is-sung', i < activeWordIdx);
+            }
+        }
+
+        function renderLoop(now) {
+            const rawDt = Math.max(0, (now - lastTickTime) / 1000);
+            lastTickTime = now;
+
+            if (currentStatus === 'playing') {
+                // If a frame stalled/lagged past 120ms, advance using wall-clock delta (capped to 2s)
+                // so lyrics don't fall behind, and let pollPlayer smooth/snap any overshoot.
+                const stepDt = rawDt > 0.12 ? Math.min(rawDt, 2.0) : Math.max(0.001, rawDt);
+                currentSongPos += stepDt * playbackRate;
+                currentProgress += stepDt * playbackRate;
+            }
+
+            syncVideoPlayback(now);
+            updateLyrics();
+            renderAudioVisualizer(now);
+            updateHud(now);
+            requestAnimationFrame(renderLoop);
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            lastTickTime = performance.now();
+            if (!document.hidden && lastServerProgress > 0 && currentStatus === 'playing') {
+                const elapsedSincePoll = Math.min(2.0, Math.max(0, (performance.now() - lastPollAt) / 1000));
+                currentProgress = lastServerProgress + elapsedSincePoll;
+                currentSongPos = currentProgress + OFFSET;
+                playbackRate = 1.0;
+                lastSyncCheck = 0;
+            }
+        });
+
+        window.addEventListener('load', () => {
+            if (DEBUG_MV) document.getElementById('debug-hud')?.classList.add('is-visible');
+            pollPlayer();
+            requestAnimationFrame(renderLoop);
+        });
+    </script>
+</body>
+</html>
