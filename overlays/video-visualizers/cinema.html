@@ -630,7 +630,7 @@
 
         const MV_CACHE_MAX_ENTRIES = Math.max(20, parseInt(urlParams.get('mv_cache_max') || '250', 10));
         const SB_CACHE_MAX_ENTRIES = Math.max(20, parseInt(urlParams.get('sb_cache_max') || '250', 10));
-        const END_CURTAIN_LEAD_SEC = Math.max(2, Math.min(30, parseFloat(urlParams.get('end_curtain_sec')) || 8));
+        const END_CURTAIN_LEAD_SEC = Math.max(2, Math.min(30, parseFloat(urlParams.get('end_curtain_sec')) || 20));
         const SB_OFFSET_ENABLED = urlParams.get('sb_offset') !== '0';
         const SB_SKIP_ENABLED = urlParams.get('sb_skip') === '1';
 
@@ -1033,15 +1033,17 @@
         }
 
         function silenceYouTubeCaptions() {
-            if (!ytPlayer) return;
+           if (!ytPlayer) return;
             try {
-                ytPlayer.unloadModule?.('captions');
-                ytPlayer.unloadModule?.('cc');
-                ytPlayer.setOption?.('captions', 'track', {});
-                const iframeEl = ytPlayer.getIframe?.();
-                if (iframeEl) {
-                    iframeEl.setAttribute('tabindex', '-1');
-                    iframeEl.style.pointerEvents = 'none';
+              ytPlayer.unloadModule?.('captions');
+              ytPlayer.unloadModule?.('cc');
+              ytPlayer.setOption?.('captions', 'track', {});
+              ytPlayer.setOption?.('captions', 'reload', false);
+              ytPlayer.setOption?.('cc', 'track', {});
+            const iframeEl = ytPlayer.getIframe?.();
+          if (iframeEl) {
+            iframeEl.setAttribute('tabindex', '-1');
+            iframeEl.style.pointerEvents = 'none';
                 }
             } catch {}
         }
